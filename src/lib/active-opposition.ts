@@ -13,6 +13,6 @@ export type ActiveOppositionViewState =
 
 export function oppositionDescription({ code, description }: Pick<ActiveOpposition, "code" | "description">) {
   return code === "celador-sms"
-    ? "Temario parcial en preparación. Puedes practicar los temas disponibles."
+    ? "Temario parcial. Puedes seguir practicando los temas disponibles."
     : description;
 }
