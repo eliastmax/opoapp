@@ -18,6 +18,8 @@ import {
 import { toast } from "sonner";
 import { ActiveOppositionContext } from "@/components/active-opposition-context";
 import { useProductTour } from "@/components/product-tour";
+import { useActiveOpposition } from "@/hooks/use-active-opposition";
+import { useAvailableOppositions } from "@/hooks/use-available-oppositions";
 import { useOppositionAdmin } from "@/hooks/use-opposition-admin";
 import { toUserFacingError } from "@/lib/user-facing-error";
 
@@ -29,6 +31,12 @@ function AjustesPage() {
   const { replay } = useProductTour();
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const active = useActiveOpposition();
+  const available = useAvailableOppositions();
+  const showOppositionSelector =
+    !active.isPending &&
+    (active.isError || !active.data || available.isError ||
+      available.data?.some((opposition) => opposition.id !== active.data?.id));
   const { data: isAdmin } = useOppositionAdmin();
   const { data: profile } = useQuery({
     queryKey: ["profile"],
@@ -67,12 +75,12 @@ function AjustesPage() {
       <header className="pt-2"><h1 className="text-2xl font-bold">Ajustes</h1></header>
       <Card className="p-4"><div className="mb-1 text-xs font-medium uppercase text-muted-foreground">Cuenta</div><div className="text-base font-medium">{profile?.nombre || "—"}</div><div className="text-sm text-muted-foreground">{profile?.email}</div></Card>
       <ActiveOppositionContext variant="settings" />
-      <Link to="/preparacion">
+      {showOppositionSelector && <Link to="/preparacion">
         <Card className="flex items-center gap-3 p-4 transition-colors hover:bg-accent/50">
           <Target className="h-5 w-5 text-primary" />
-          <div className="flex-1"><div className="font-medium">Cambiar oposición</div><div className="text-xs text-muted-foreground">Cambia el catálogo activo sin mezclar tu progreso</div></div>
+          <div className="flex-1"><div className="font-medium">{active.data ? "Cambiar oposición" : "Elegir oposición"}</div><div className="text-xs text-muted-foreground">Cambia el catálogo activo sin mezclar tu progreso</div></div>
         </Card>
-      </Link>
+      </Link>}
       <button type="button" className="w-full text-left" onClick={replay}>
         <Card className="flex items-center gap-3 p-4 transition-colors hover:bg-accent/50">
           <HelpCircle className="h-5 w-5 text-primary" />
