@@ -230,6 +230,7 @@ export type Database = {
         Row: {
           code: string
           created_at: string
+          enrollment_open: boolean
           description: string | null
           id: string
           name: string
@@ -238,6 +239,7 @@ export type Database = {
         Insert: {
           code: string
           created_at?: string
+          enrollment_open?: boolean
           description?: string | null
           id?: string
           name: string
@@ -246,6 +248,7 @@ export type Database = {
         Update: {
           code?: string
           created_at?: string
+          enrollment_open?: boolean
           description?: string | null
           id?: string
           name?: string
