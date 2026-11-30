@@ -1,6 +1,23 @@
 -- Run only on an isolated, disposable database with the commercial migrations.
 BEGIN;
 
+DO $permissions$
+BEGIN
+  IF has_table_privilege('anon', 'public.questions', 'select')
+    OR has_column_privilege('anon', 'public.questions', 'pregunta', 'select')
+    OR has_column_privilege('authenticated', 'public.questions', 'pregunta', 'select')
+    OR has_column_privilege('authenticated', 'public.questions', 'respuesta_correcta', 'select')
+    OR NOT has_column_privilege('authenticated', 'public.questions', 'id', 'select')
+    OR has_table_privilege('anon', 'public.test_answers', 'update')
+    OR has_table_privilege('authenticated', 'public.test_answers', 'update')
+    OR NOT has_column_privilege('authenticated', 'public.test_answers', 'respuesta_usuario', 'update')
+    OR has_schema_privilege('authenticated', 'commercial', 'usage')
+    OR has_table_privilege('authenticated', 'commercial.payment_config', 'update')
+    OR has_function_privilege('authenticated', 'private.create_v4_concept_check(uuid,integer,text)', 'execute')
+  THEN RAISE EXCEPTION 'Unexpected ACL on commercial entry points'; END IF;
+END
+$permissions$;
+
 INSERT INTO auth.users(id, email) VALUES
   ('10000000-0000-4000-8000-000000000001', 'curator@example.test'),
   ('10000000-0000-4000-8000-000000000002', 'free@example.test'),
@@ -109,7 +126,7 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
   BEGIN
-    PERFORM public.apply_test_stripe_event('evt_direct',gen_random_uuid(),auth.uid(),'paid');
+    PERFORM public.apply_premium_stripe_event('test','evt_direct',gen_random_uuid(),auth.uid(),'paid');
     RAISE EXCEPTION 'Self-activation allowed';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
@@ -210,27 +227,49 @@ BEGIN
     OR commercial.madrid_day('2026-11-01 23:00:00Z') <> date '2026-11-02' THEN
     RAISE EXCEPTION 'Madrid day boundary failed';
   END IF;
-  INSERT INTO commercial.access_grants VALUES ('temporary','qa-grant',buyer,now()-interval '1 hour',now()+interval '1 hour',NULL);
+  INSERT INTO commercial.access_grants(source,reference,user_id,starts_at,expires_at,revoked_at) VALUES ('temporary','qa-grant',buyer,now()-interval '1 hour',now()+interval '1 hour',NULL);
   PERFORM set_config('request.jwt.claim.sub',buyer::text,true);
   IF (SELECT plan FROM public.get_my_commercial_access()) <> 'temporary' THEN RAISE EXCEPTION 'Temporary access missing'; END IF;
-  SELECT p.order_id INTO order_id FROM public.prepare_test_checkout(buyer) p;
-  IF order_id <> (SELECT p.order_id FROM public.prepare_test_checkout(buyer) p) THEN RAISE EXCEPTION 'Checkout reused incorrectly'; END IF;
-  PERFORM public.bind_test_checkout(buyer,order_id,'cs_test_failed');
-  PERFORM public.apply_test_stripe_event('evt_failed',order_id,buyer,'failed','cs_test_failed');
+  BEGIN
+    PERFORM public.prepare_premium_checkout('test',buyer);
+    RAISE EXCEPTION 'Checkout should be disabled by default';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  UPDATE commercial.payment_config SET mode = 'test', checkout_enabled = true;
+  SELECT p.order_id INTO order_id FROM public.prepare_premium_checkout('test',buyer) p;
+  IF order_id <> (SELECT p.order_id FROM public.prepare_premium_checkout('test',buyer) p) THEN RAISE EXCEPTION 'Checkout reused incorrectly'; END IF;
+  PERFORM public.bind_premium_checkout('test',buyer,order_id,'cs_test_failed');
+  PERFORM public.apply_premium_stripe_event('test','evt_failed',order_id,buyer,'failed','cs_test_failed');
   IF public.get_my_checkout_status(order_id) <> 'failed' THEN RAISE EXCEPTION 'Failed state missing'; END IF;
-  SELECT p.order_id INTO order_id FROM public.prepare_test_checkout(buyer) p;
-  PERFORM public.bind_test_checkout(buyer,order_id,'cs_test_paid');
+  SELECT p.order_id INTO order_id FROM public.prepare_premium_checkout('test',buyer) p;
+  BEGIN
+    PERFORM public.bind_premium_checkout('test',buyer,order_id,'cs_live_fixture');
+    RAISE EXCEPTION 'A live session was accepted for a test order';
+  EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM <> 'Checkout mode mismatch' THEN RAISE; END IF;
+  END;
+  PERFORM public.bind_premium_checkout('test',buyer,order_id,'cs_test_paid');
   IF public.get_my_checkout_status(order_id) <> 'pending' THEN RAISE EXCEPTION 'New checkout not pending'; END IF;
-  PERFORM public.apply_test_stripe_event('evt_paid',order_id,buyer,'paid','cs_test_paid','pi_test_paid');
+  UPDATE commercial.payment_config SET checkout_enabled = false;
+  BEGIN
+    PERFORM public.apply_premium_stripe_event('live','evt_cross_mode',order_id,buyer,'paid','cs_live_fixture','pi_test_paid');
+    RAISE EXCEPTION 'Cross-mode event was accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM public.apply_premium_stripe_event('test','evt_paid',order_id,buyer,'paid','cs_test_paid','pi_test_paid');
+  UPDATE commercial.payment_config SET mode = 'live';
+  IF public.get_my_checkout_status(order_id) IS NOT NULL OR (SELECT plan FROM public.get_my_commercial_access()) = 'premium'
+    THEN RAISE EXCEPTION 'A test payment carried into live'; END IF;
+  UPDATE commercial.payment_config SET mode = 'test';
+
   original_expiry := (SELECT expires_at FROM public.get_my_commercial_access());
-  PERFORM public.apply_test_stripe_event('evt_paid',order_id,buyer,'paid','cs_test_paid','pi_test_paid');
-  PERFORM public.apply_test_stripe_event('evt_late_failed',order_id,buyer,'failed','cs_test_paid');
+  PERFORM public.apply_premium_stripe_event('test','evt_paid',order_id,buyer,'paid','cs_test_paid','pi_test_paid');
+  PERFORM public.apply_premium_stripe_event('test','evt_late_failed',order_id,buyer,'failed','cs_test_paid');
   IF public.get_my_checkout_status(order_id) <> 'paid'
     OR original_expiry <> (SELECT expires_at FROM public.get_my_commercial_access())
     OR original_expiry < now()+interval '90 days' THEN RAISE EXCEPTION 'Paid receipt/idempotency failed'; END IF;
-  PERFORM public.apply_test_stripe_event('evt_dispute',order_id,buyer,'dispute_open',NULL,'pi_test_paid','dp_test');
+  PERFORM public.apply_premium_stripe_event('test','evt_dispute',order_id,buyer,'dispute_open',NULL,'pi_test_paid','dp_test');
   IF public.get_my_checkout_status(order_id) <> 'disputed' THEN RAISE EXCEPTION 'Dispute not applied'; END IF;
-  PERFORM public.apply_test_stripe_event('evt_won',order_id,buyer,'dispute_won',NULL,'pi_test_paid','dp_test');
+  PERFORM public.apply_premium_stripe_event('test','evt_won',order_id,buyer,'dispute_won',NULL,'pi_test_paid','dp_test');
   IF original_expiry <> (SELECT expires_at FROM public.get_my_commercial_access()) THEN RAISE EXCEPTION 'Won dispute changed expiry'; END IF;
   PERFORM set_config('qa.order',order_id::text,true);
 END
@@ -295,8 +334,8 @@ BEGIN
   UPDATE commercial.access_grants AS g SET starts_at = o.paid_at, expires_at = o.paid_at + interval '2160 hours'
     FROM commercial.orders o WHERE o.id = purchase AND g.source = 'stripe' AND g.reference = o.id::text;
   IF NOT EXISTS (SELECT 1 FROM commercial.active_access(buyer,now())) THEN RAISE EXCEPTION 'Refund fixture has no paid access'; END IF;
-  PERFORM public.apply_test_stripe_event('evt_refund',purchase,buyer,'refunded',NULL,'pi_test_paid');
-  PERFORM public.apply_test_stripe_event('evt_paid_again',purchase,buyer,'paid','cs_test_paid','pi_test_paid');
+  PERFORM public.apply_premium_stripe_event('test','evt_refund',purchase,buyer,'refunded',NULL,'pi_test_paid');
+  PERFORM public.apply_premium_stripe_event('test','evt_paid_again',purchase,buyer,'paid','cs_test_paid','pi_test_paid');
   IF public.get_my_checkout_status(purchase) <> 'refunded'
     OR EXISTS (SELECT 1 FROM commercial.active_access(buyer,now())) THEN
     RAISE EXCEPTION 'Refund or out-of-order event reinstated access';

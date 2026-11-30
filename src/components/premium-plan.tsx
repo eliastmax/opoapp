@@ -35,7 +35,9 @@ export function PremiumPlan() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const status = access.data;
-  const canBuy = status?.commercial_opposition && status.plan !== "premium";
+  const eligible = status?.commercial_opposition && status.plan !== "premium";
+  const canBuy = eligible && status.checkout_enabled;
+  const isTest = status?.payment_mode === "test";
 
   async function buy() {
     if (busy || !canBuy) return;
@@ -50,7 +52,7 @@ export function PremiumPlan() {
         const response = result.error.context;
         const payload =
           response instanceof Response ? await response.json().catch(() => null) : null;
-        throw new Error(payload?.error ?? "El pago de prueba no está disponible ahora.");
+        throw new Error(payload?.error ?? "El pago no está disponible ahora.");
       }
       const url = result.data?.url && new URL(result.data.url);
       if (url && url.origin === "https://checkout.stripe.com") {
@@ -140,17 +142,18 @@ export function PremiumPlan() {
               onClick={() => void buy()}
               disabled={busy}
             >
-              {busy && <Loader2 className="animate-spin" aria-hidden="true" />} Continuar al pago de
-              prueba
+              {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+              {isTest ? "Continuar al pago de prueba" : "Continuar al pago"}
             </Button>
           )}
-          {canBuy && (
+          {canBuy && isTest && (
             <p className="text-xs text-muted-foreground">
               Modo de prueba. Este pago no genera un cargo real.
             </p>
           )}
         </>
       )}
+      {eligible && !canBuy && <p className="text-sm text-muted-foreground">Pago no disponible.</p>}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

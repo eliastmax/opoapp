@@ -1,8 +1,11 @@
 export const PRICE_CENTS = 999;
 export const CURRENCY = "eur";
 const PRODUCT = "opotest-auxiliar-90d-v1";
-const PRODUCTION_BACKEND = "kimswvynzehmilqydcgz.supabase.co";
+const PRODUCTION_BACKEND = "https://kimswvynzehmilqydcgz.supabase.co";
+const PRODUCTION_APP = "https://opoapp.lovable.app";
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+type Mode = "test" | "live";
 
 type Env = (key: string) => string | undefined;
 type Metadata = Record<string, string>;
@@ -38,11 +41,11 @@ type StripeEvent = {
 };
 
 class RequestError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
     super(message);
+    this.status = status;
   }
 }
 
@@ -51,7 +54,7 @@ const json = (body: unknown, status = 200, headers?: HeadersInit) =>
 
 function originFor(env: Env) {
   const appUrl = env("OPOTEST_APP_ORIGIN");
-  if (!appUrl) throw new RequestError(503, "El pago de prueba todavía no está configurado.");
+  if (!appUrl) throw new RequestError(503, "El pago todavía no está disponible.");
   const url = new URL(appUrl);
   if (
     appUrl !== url.origin ||
@@ -61,11 +64,38 @@ function originFor(env: Env) {
   return url.origin;
 }
 
-function stripeClient(env: Env, request: typeof fetch) {
-  const key = env("OPOTEST_STRIPE_TEST_KEY");
-  if (!key || !/^(sk|rk)_test_/.test(key)) {
-    throw new RequestError(503, "El pago de prueba todavía no está configurado.");
+function paymentConfig(env: Env, forCheckout: boolean): { mode: Mode; key: string; secret: string } {
+  const mode = env("OPOTEST_PAYMENTS_MODE");
+  const unavailable = () => new RequestError(503, "El pago todavía no está disponible.");
+  if (mode !== "test" && mode !== "live") throw unavailable();
+  const appOrigin = originFor(env);
+  const supabase = env("SUPABASE_URL");
+  if (!supabase) throw unavailable();
+  const backendOrigin = new URL(supabase).origin;
+  if (mode === "live") {
+    if (appOrigin !== PRODUCTION_APP || backendOrigin !== PRODUCTION_BACKEND) throw unavailable();
+    if (forCheckout && env("OPOTEST_STRIPE_LIVE_CHECKOUT_ENABLED") !== "true") throw unavailable();
+  } else if (
+    appOrigin === PRODUCTION_APP ||
+    new URL(supabase).hostname === new URL(PRODUCTION_BACKEND).hostname
+  ) {
+    throw new RequestError(503, "El pago de prueba requiere un entorno aislado.");
   }
+  const prefix = mode === "live" ? "OPOTEST_STRIPE_LIVE" : "OPOTEST_STRIPE_TEST";
+  const key = env(prefix + "_KEY");
+  const secret = env(prefix + "_WEBHOOK_SECRET");
+  if (
+    !key ||
+    (!key.startsWith(`sk_${mode}_`) && !key.startsWith(`rk_${mode}_`)) ||
+    !secret?.startsWith("whsec_")
+  )
+    throw unavailable();
+  if (mode === "live" && secret === env("OPOTEST_STRIPE_TEST_WEBHOOK_SECRET")) throw unavailable();
+  if (mode === "test" && secret === env("OPOTEST_STRIPE_LIVE_WEBHOOK_SECRET")) throw unavailable();
+  return { mode, key, secret };
+}
+
+function stripeClient(key: string, request: typeof fetch) {
   return async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     const response = await request("https://api.stripe.com/v1/" + path, {
       ...init,
@@ -84,9 +114,6 @@ function supabaseClient(env: Env, request: typeof fetch) {
   const url = env("SUPABASE_URL");
   const key = env("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !key) throw new Error("Missing server-side Supabase configuration");
-  if (new URL(url).hostname === PRODUCTION_BACKEND) {
-    throw new RequestError(503, "El pago de prueba requiere un entorno aislado.");
-  }
   return {
     async user(bearer: string | null) {
       if (!bearer?.startsWith("Bearer "))
@@ -111,6 +138,8 @@ function supabaseClient(env: Env, request: typeof fetch) {
       });
       if (!response.ok) {
         const error = await response.json().catch(() => null);
+        if (error?.message === "OPOTEST_CHECKOUT_DISABLED")
+          throw new RequestError(503, "El pago todavía no está disponible.");
         if (error?.message === "OPOTEST_PREMIUM_ACTIVE")
           throw new RequestError(409, "Tu acceso Premium sigue activo.");
         if (error?.message === "OPOTEST_AUXILIAR_REQUIRED")
@@ -125,18 +154,19 @@ function supabaseClient(env: Env, request: typeof fetch) {
   };
 }
 
-function orderLink(metadata?: Metadata) {
+function orderLink(mode: Mode, metadata?: Metadata) {
   if (metadata?.product !== PRODUCT) return null;
+  if (metadata.stripe_mode !== mode) throw new Error("Invalid order mode");
   if (!UUID.test(metadata.order_id) || !UUID.test(metadata.user_id))
     throw new Error("Invalid order metadata");
   return { p_order_id: metadata.order_id, p_user_id: metadata.user_id };
 }
 
-function sessionMatches(session: Session, order: string, user: string) {
-  const link = orderLink(session.metadata);
+function sessionMatches(mode: Mode, session: Session, order: string, user: string) {
+  const link = orderLink(mode, session.metadata);
   return (
-    session.livemode === false &&
-    session.id.startsWith("cs_test_") &&
+    session.livemode === (mode === "live") &&
+    session.id.startsWith(`cs_${mode}_`) &&
     session.mode === "payment" &&
     session.amount_total === PRICE_CENTS &&
     session.currency === CURRENCY &&
@@ -160,10 +190,14 @@ export async function checkout(request: Request, env: Env, fetcher = fetch) {
     };
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (request.method !== "POST") return json({ error: "Método no permitido." }, 405, cors);
-    const stripe = stripeClient(env, fetcher);
+    const { mode, key } = paymentConfig(env, true);
+    const stripe = stripeClient(key, fetcher);
     const db = supabaseClient(env, fetcher);
     const user = await db.user(request.headers.get("authorization"));
-    const [order] = await db.rpc<Order[]>("prepare_test_checkout", { p_user_id: user.id });
+    const [order] = await db.rpc<Order[]>("prepare_premium_checkout", {
+      p_mode: mode,
+      p_user_id: user.id,
+    });
     if (!order) throw new Error("No checkout order");
     let session: Session;
     if (order.session_id) {
@@ -190,6 +224,7 @@ export async function checkout(request: Request, env: Env, fetcher = fetch) {
       });
       for (const [key, value] of Object.entries({
         product: PRODUCT,
+        stripe_mode: mode,
         order_id: order.order_id,
         user_id: user.id,
       })) {
@@ -204,14 +239,17 @@ export async function checkout(request: Request, env: Env, fetcher = fetch) {
         },
         body: fields,
       });
-      if (!sessionMatches(session, order.order_id, user.id)) throw new Error("Checkout mismatch");
-      await db.rpc("bind_test_checkout", {
+      if (!sessionMatches(mode, session, order.order_id, user.id))
+        throw new Error("Checkout mismatch");
+      await db.rpc("bind_premium_checkout", {
+        p_mode: mode,
         p_user_id: user.id,
         p_order_id: order.order_id,
         p_session_id: session.id,
       });
     }
-    if (!sessionMatches(session, order.order_id, user.id)) throw new Error("Checkout mismatch");
+    if (!sessionMatches(mode, session, order.order_id, user.id))
+      throw new Error("Checkout mismatch");
     if (session.status !== "open") {
       return json({ confirmation: `/pago?order=${order.order_id}` }, 200, cors);
     }
@@ -283,8 +321,13 @@ const DISPUTE_EVENTS = new Set([
 
 export async function webhook(request: Request, env: Env, fetcher = fetch) {
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  const secret = env("OPOTEST_STRIPE_TEST_WEBHOOK_SECRET");
-  if (!secret?.startsWith("whsec_")) return json({ error: "Webhook unavailable" }, 503);
+  let config: ReturnType<typeof paymentConfig>;
+  try {
+    config = paymentConfig(env, false);
+  } catch {
+    return json({ error: "Webhook unavailable" }, 503);
+  }
+  const { mode, key, secret } = config;
   const raw = await request.text();
   if (!(await signatureValid(raw, request.headers.get("stripe-signature") ?? "", secret))) {
     return json({ error: "Invalid signature" }, 400);
@@ -292,15 +335,19 @@ export async function webhook(request: Request, env: Env, fetcher = fetch) {
   let event: StripeEvent;
   try {
     event = JSON.parse(raw);
-    if (event.livemode !== false || !event.id?.startsWith("evt_") || !event.data?.object?.id) {
-      return json({ error: "Expected a Stripe test event" }, 400);
+    if (
+      event.livemode !== (mode === "live") ||
+      !event.id?.startsWith("evt_") ||
+      !event.data?.object?.id
+    ) {
+      return json({ error: "Unexpected Stripe event mode" }, 400);
     }
   } catch {
     return json({ error: "Invalid event" }, 400);
   }
 
   try {
-    const stripe = stripeClient(env, fetcher);
+    const stripe = stripeClient(key, fetcher);
     const db = supabaseClient(env, fetcher);
     const currentIntent = (id: string) =>
       stripe<Intent>("payment_intents/" + encodeURIComponent(id) + "?expand%5B%5D=latest_charge");
@@ -309,7 +356,14 @@ export async function webhook(request: Request, env: Env, fetcher = fetch) {
       signal: string,
       args: Record<string, string> = {},
       id = event.id,
-    ) => db.rpc("apply_test_stripe_event", { ...link, p_event_id: id, p_signal: signal, ...args });
+    ) =>
+      db.rpc("apply_premium_stripe_event", {
+        ...link,
+        p_mode: mode,
+        p_event_id: id,
+        p_signal: signal,
+        ...args,
+      });
     const disputeSignal = (status: string) =>
       status === "won" || status === "warning_closed"
         ? "dispute_won"
@@ -358,9 +412,9 @@ export async function webhook(request: Request, env: Env, fetcher = fetch) {
       const session = await stripe<Session>(
         "checkout/sessions/" + encodeURIComponent(event.data.object.id),
       );
-      const link = orderLink(session.metadata);
+      const link = orderLink(mode, session.metadata);
       if (!link) return json({ received: true });
-      if (!sessionMatches(session, link.p_order_id, link.p_user_id))
+      if (!sessionMatches(mode, session, link.p_order_id, link.p_user_id))
         throw new Error("Stripe session does not match the order");
       const sessionArgs = { p_session_id: session.id };
       if (
@@ -369,10 +423,10 @@ export async function webhook(request: Request, env: Env, fetcher = fetch) {
         session.payment_intent
       ) {
         const intent = await currentIntent(session.payment_intent);
-        const intentLink = orderLink(intent.metadata);
+        const intentLink = orderLink(mode, intent.metadata);
         if (
           intent.id !== session.payment_intent ||
-          intent.livemode !== false ||
+          intent.livemode !== (mode === "live") ||
           intent.status !== "succeeded" ||
           intent.amount_received !== PRICE_CENTS ||
           intent.currency !== CURRENCY ||
@@ -404,22 +458,20 @@ export async function webhook(request: Request, env: Env, fetcher = fetch) {
       }
     } else if (REFUND_EVENTS.has(event.type) && event.data.object.payment_intent) {
       const intent = await currentIntent(event.data.object.payment_intent);
-      const link = orderLink(intent.metadata);
-      if (link && intent.livemode === false && (await confirmFullRefund(intent))) {
+      const link = orderLink(mode, intent.metadata);
+      if (link && intent.livemode === (mode === "live") && (await confirmFullRefund(intent))) {
         await persist(link, "refunded", { p_payment_intent_id: intent.id });
       }
     } else if (DISPUTE_EVENTS.has(event.type)) {
       const dispute = await stripe<Dispute>("disputes/" + encodeURIComponent(event.data.object.id));
       const intent = await currentIntent(dispute.payment_intent);
-      const link = orderLink(intent.metadata);
-      if (link && intent.livemode === false) await applyDispute(link, dispute, intent.id);
+      const link = orderLink(mode, intent.metadata);
+      if (link && intent.livemode === (mode === "live"))
+        await applyDispute(link, dispute, intent.id);
     }
     return json({ received: true });
   } catch (error) {
-    console.error(
-      "stripe-test-webhook",
-      error instanceof Error ? error.message : "Unexpected failure",
-    );
+    console.error("stripe-webhook", error instanceof Error ? error.message : "Unexpected failure");
     return json({ error: "Event processing failed" }, 502);
   }
 }

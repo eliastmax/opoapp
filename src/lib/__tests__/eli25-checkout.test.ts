@@ -5,12 +5,18 @@ import { checkout, signatureValid, webhook } from "../../../supabase/functions/_
 const user = "10000000-0000-4000-8000-000000000001";
 const order = "10000000-0000-4000-8000-000000000002";
 const sessionId = "cs_test_fixture";
-const metadata = { product: "opotest-auxiliar-90d-v1", order_id: order, user_id: user };
+const metadata = {
+  stripe_mode: "test",
+  product: "opotest-auxiliar-90d-v1",
+  order_id: order,
+  user_id: user,
+};
 const origin = "http://localhost:4177";
 const secret = "whsec_fixture";
 const env = (key: string) =>
   ({
     OPOTEST_APP_ORIGIN: origin,
+    OPOTEST_PAYMENTS_MODE: "test",
     OPOTEST_STRIPE_TEST_KEY: "sk_test_fixture",
     OPOTEST_STRIPE_TEST_WEBHOOK_SECRET: secret,
     SUPABASE_URL: "http://supabase.test",
@@ -45,11 +51,11 @@ const intent = {
   latest_charge: { amount_refunded: 0, disputed: false },
 };
 
-async function sign(body: string, time = Math.floor(Date.now() / 1000)) {
+async function sign(body: string, time = Math.floor(Date.now() / 1000), signingSecret = secret) {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",
-    enc.encode(secret),
+    enc.encode(signingSecret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
@@ -65,12 +71,13 @@ async function eventRequest(
   type: string,
   object: { id: string; payment_intent?: string },
   live = false,
+  signingSecret = secret,
 ) {
   const body = JSON.stringify({ id: "evt_fixture", type, livemode: live, data: { object } });
   return new Request("http://supabase.test/stripe", {
     method: "POST",
     body,
-    headers: { "stripe-signature": await sign(body) },
+    headers: { "stripe-signature": await sign(body, undefined, signingSecret) },
   });
 }
 
@@ -88,7 +95,7 @@ function callbacks(current: unknown, charge = intent, listedRefunds: unknown = n
     if (url.pathname.includes("refunds")) return listedRefunds;
     if (url.pathname.includes("disputes"))
       return { id: "dp_fixture", status: "lost", payment_intent: "pi_fixture" };
-    if (url.pathname.endsWith("apply_test_stripe_event")) {
+    if (url.pathname.endsWith("apply_premium_stripe_event")) {
       writes.push(JSON.parse(String(req?.body)));
       return null;
     }
@@ -106,8 +113,8 @@ describe("Stripe test checkout", () => {
         expect((req?.headers as Record<string, string>).Authorization).toBe("Bearer user-session");
         return { id: user };
       }
-      if (url.pathname.endsWith("prepare_test_checkout")) {
-        expect(JSON.parse(String(req?.body))).toEqual({ p_user_id: user });
+      if (url.pathname.endsWith("prepare_premium_checkout")) {
+        expect(JSON.parse(String(req?.body))).toEqual({ p_user_id: user, p_mode: "test" });
         return [{ order_id: order, session_id: null, created_at: new Date().toISOString() }];
       }
       if (url.pathname === "/v1/checkout/sessions") {
@@ -119,7 +126,7 @@ describe("Stripe test checkout", () => {
         expect((req?.headers as Record<string, string>)["Idempotency-Key"]).toBe(order);
         return session;
       }
-      if (url.pathname.endsWith("bind_test_checkout")) return null;
+      if (url.pathname.endsWith("bind_premium_checkout")) return null;
       throw new Error("Unexpected test request " + url.pathname);
     });
     const response = await checkout(
@@ -184,6 +191,66 @@ describe("Stripe test checkout", () => {
     ).toBe(400);
   });
 
+  it("leaves Checkout off by default and requires disjoint live configuration", async () => {
+    const liveOrigin = "https://opoapp.lovable.app";
+    const liveEnv = (name: string) =>
+      ({
+        OPOTEST_PAYMENTS_MODE: "live",
+        OPOTEST_APP_ORIGIN: liveOrigin,
+        SUPABASE_URL: "https://kimswvynzehmilqydcgz.supabase.co",
+        OPOTEST_STRIPE_LIVE_KEY: "rk_live_fixture",
+        OPOTEST_STRIPE_LIVE_WEBHOOK_SECRET: "whsec_live_fixture",
+      })[name] ?? env(name);
+    const blocked = hostedFetch(() => {
+      throw new Error("Unexpected HTTP call");
+    });
+    const request = (origin: string) =>
+      new Request(origin, {
+        method: "POST",
+        headers: { origin, authorization: "Bearer user-session" },
+      });
+    expect(
+      (
+        await checkout(
+          request(origin),
+          (name) => (name === "OPOTEST_PAYMENTS_MODE" ? undefined : env(name)),
+          blocked,
+        )
+      ).status,
+    ).toBe(503);
+    expect((await checkout(request(liveOrigin), liveEnv, blocked)).status).toBe(503);
+    const armed = (name: string) =>
+      name === "OPOTEST_STRIPE_LIVE_CHECKOUT_ENABLED" ? "true" : liveEnv(name);
+    const localWithLiveKey = (name: string) =>
+      name === "OPOTEST_APP_ORIGIN" ? origin : armed(name);
+    expect((await checkout(request(origin), localWithLiveKey, blocked)).status).toBe(503);
+    const reusedSecret = (name: string) =>
+      name === "OPOTEST_STRIPE_LIVE_WEBHOOK_SECRET" ? secret : armed(name);
+    expect((await checkout(request(liveOrigin), reusedSecret, blocked)).status).toBe(503);
+    const cross = await eventRequest(
+      "checkout.session.completed",
+      { id: sessionId },
+      false,
+      "whsec_live_fixture",
+    );
+    expect((await webhook(cross, liveEnv, blocked)).status).toBe(400);
+
+    // A pause stops new Checkouts while retaining settlement for existing orders.
+    const liveMetadata = { ...metadata, stripe_mode: "live" };
+    const liveSession = { ...paid, id: "cs_live_fixture", livemode: true, metadata: liveMetadata };
+    const valid = callbacks(liveSession, { ...intent, livemode: true, metadata: liveMetadata });
+    const receipt = await eventRequest(
+      "checkout.session.completed",
+      { id: liveSession.id },
+      true,
+      "whsec_live_fixture",
+    );
+    expect((await webhook(receipt, liveEnv, valid.fetcher)).status).toBe(200);
+    expect(valid.writes[0]?.p_mode).toBe("live");
+    const bad = await eventRequest("checkout.session.completed", { id: liveSession.id }, true);
+    expect((await webhook(bad, liveEnv, blocked)).status).toBe(400);
+  });
+
   it("only fulfils a confirmed Checkout with a matching Stripe payment", async () => {
     const pending = callbacks({ ...paid, payment_status: "unpaid" });
     expect(
@@ -209,6 +276,7 @@ describe("Stripe test checkout", () => {
     expect(valid.writes).toEqual([
       {
         p_event_id: "evt_fixture",
+        p_mode: "test",
         p_signal: "paid",
         p_order_id: order,
         p_user_id: user,

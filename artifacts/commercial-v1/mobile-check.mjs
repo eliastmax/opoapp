@@ -55,7 +55,7 @@ async function open(width, state) {
     if (name === "oppositions") return respond([aux]);
     if (name === "user_oppositions") return respond([{ opposition_id: aid }]);
     if (name === "get_my_commercial_access") return respond([{ plan: state, remaining,
-      expires_at: state === "premium" ? "2027-02-28T12:00:00Z" : null, resets_at: "2026-11-30T23:00:00Z", commercial_opposition: true }]);
+      expires_at: state === "premium" ? "2027-02-28T12:00:00Z" : null, resets_at: "2026-11-30T23:00:00Z", commercial_opposition: true, payment_mode: "test", checkout_enabled: true }]);
     if (name === "get_my_checkout_status") return respond(orderState);
     if (name === "premium-checkout") return respond({ confirmation: `/pago?order=${order}` });
     if (name === "topics" || name === "questions") {

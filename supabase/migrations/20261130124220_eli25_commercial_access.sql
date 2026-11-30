@@ -3,6 +3,16 @@ BEGIN;
 CREATE SCHEMA commercial;
 REVOKE ALL ON SCHEMA commercial FROM PUBLIC, anon, authenticated, service_role;
 
+-- Only an operator can arm payments. Pausing checkout does not disable webhook
+-- settlement or change already-earned entitlements.
+CREATE TABLE commercial.payment_config (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  mode text NOT NULL DEFAULT 'disabled' CHECK (mode IN ('disabled','test','live')),
+  checkout_enabled boolean NOT NULL DEFAULT false CHECK (NOT checkout_enabled OR mode <> 'disabled')
+);
+ALTER TABLE commercial.payment_config ENABLE ROW LEVEL SECURITY;
+INSERT INTO commercial.payment_config DEFAULT VALUES;
+
 CREATE TABLE commercial.access_grants (
   source text NOT NULL CHECK (source IN ('stripe', 'temporary')),
   reference text NOT NULL,
@@ -10,6 +20,8 @@ CREATE TABLE commercial.access_grants (
   starts_at timestamptz NOT NULL,
   expires_at timestamptz NOT NULL CHECK (expires_at > starts_at),
   revoked_at timestamptz,
+  stripe_mode text CHECK (stripe_mode IN ('test','live')),
+  CHECK ((source = 'stripe') = (stripe_mode IS NOT NULL)),
   PRIMARY KEY (source, reference)
 );
 CREATE INDEX access_grants_user_id_idx ON commercial.access_grants (user_id);
@@ -52,6 +64,8 @@ AS $$
   FROM commercial.access_grants grant_row
   WHERE grant_row.user_id = p_user AND grant_row.revoked_at IS NULL
     AND grant_row.starts_at <= p_now AND grant_row.expires_at > p_now
+    AND (grant_row.source = 'temporary' OR grant_row.stripe_mode =
+      (SELECT config.mode FROM commercial.payment_config config))
   ORDER BY (grant_row.source = 'stripe') DESC, grant_row.expires_at DESC LIMIT 1
 $$;
 
@@ -62,7 +76,8 @@ AS $$
 $$;
 
 CREATE FUNCTION public.get_my_commercial_access()
-RETURNS TABLE (plan text, expires_at timestamptz, remaining integer, resets_at timestamptz, commercial_opposition boolean)
+RETURNS TABLE (plan text, expires_at timestamptz, remaining integer, resets_at timestamptz,
+  commercial_opposition boolean, payment_mode text, checkout_enabled boolean)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
 AS $$
 DECLARE
@@ -72,13 +87,15 @@ DECLARE
   access_source text;
 BEGIN
   IF actor IS NULL THEN RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501'; END IF;
+  SELECT config.mode, config.checkout_enabled INTO payment_mode, checkout_enabled
+  FROM commercial.payment_config config;
   SELECT active.source, active.expires_at INTO access_source, expires_at
   FROM commercial.active_access(actor, moment) active;
   plan := CASE
     WHEN access_source = 'stripe' THEN 'premium'
     WHEN access_source = 'temporary' THEN 'temporary'
     WHEN EXISTS (SELECT 1 FROM commercial.access_grants grant_row
-      WHERE grant_row.user_id = actor AND grant_row.source = 'stripe') THEN 'expired'
+      WHERE grant_row.user_id = actor AND grant_row.source = 'stripe' AND grant_row.stripe_mode = payment_mode) THEN 'expired'
     ELSE 'free' END;
   commercial_opposition := commercial.is_commercial(public.current_active_opposition_id());
   IF access_source IS NULL THEN
@@ -307,9 +324,21 @@ REVOKE ALL ON FUNCTION public.start_commercial_training(uuid, text, jsonb) FROM 
 GRANT EXECUTE ON FUNCTION public.start_commercial_training(uuid, text, jsonb) TO authenticated;
 
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON public.tests FROM PUBLIC, anon, authenticated;
-REVOKE INSERT, DELETE, TRUNCATE, TRIGGER, REFERENCES ON public.test_answers FROM PUBLIC, anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON public.test_answers FROM PUBLIC, anon, authenticated;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON public.test_question_selection FROM PUBLIC, anon, authenticated;
-REVOKE SELECT (pregunta, opcion_a, opcion_b, opcion_c, opcion_d) ON public.questions FROM PUBLIC, anon, authenticated;
+GRANT UPDATE (respuesta_usuario, marked_doubt) ON public.test_answers TO authenticated;
+-- Production grants anon SELECT on the whole table. Column REVOKE alone does
+-- not remove an inherited blanket table grant. Retain signed-in metadata ACLs.
+REVOKE ALL PRIVILEGES ON public.questions FROM PUBLIC, anon;
+REVOKE SELECT ON public.questions FROM authenticated;
+REVOKE SELECT (pregunta, opcion_a, opcion_b, opcion_c, opcion_d, respuesta_correcta, explicacion)
+  ON public.questions FROM PUBLIC, anon, authenticated;
+GRANT SELECT (
+  id, user_id, codigo, subject_id, topic_id, subtopic_id, dificultad,
+  concepto, objetivo_aprendizaje, referencia_fuente, activa, created_at, apartado,
+  perspectiva, nivel_pedagogico, dificultad_conceptual, dificultad_examen, tipo_trampa,
+  documento_referencia, pagina_inicio, pagina_fin, frecuencia_historica, opposition_id
+) ON public.questions TO authenticated;
 -- The session RPC already checks the signed-in owner and active opposition.
 ALTER FUNCTION public.get_my_test_session(uuid) SECURITY DEFINER;
 ALTER FUNCTION public.get_my_test_session(uuid) SET search_path = pg_catalog, pg_temp;

@@ -1684,6 +1684,8 @@ export type Database = {
           remaining: number | null
           resets_at: string
           commercial_opposition: boolean
+          payment_mode: "disabled" | "test" | "live"
+          checkout_enabled: boolean
         }[]
       }
       start_commercial_training: {
