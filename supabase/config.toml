@@ -1,1 +1,7 @@
 project_id = "kimswvynzehmilqydcgz"
+
+[functions.premium-checkout]
+verify_jwt = false
+
+[functions.stripe-test-webhook]
+verify_jwt = false

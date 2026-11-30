@@ -1676,6 +1676,24 @@ export type Database = {
           test_id: string
         }[]
       }
+      get_my_commercial_access: {
+        Args: never
+        Returns: {
+          plan: "free" | "premium" | "expired" | "temporary"
+          expires_at: string | null
+          remaining: number | null
+          resets_at: string
+          commercial_opposition: boolean
+        }[]
+      }
+      start_commercial_training: {
+        Args: { p_request_id: string; p_kind: string; p_args: Json }
+        Returns: Json
+      }
+      get_my_checkout_status: {
+        Args: { p_order_id: string }
+        Returns: string | null
+      }
       get_my_admin_questions: { Args: never; Returns: Database["public"]["Tables"]["questions"]["Row"][] }
       get_my_completed_test_concepts: {
         Args: { p_test_id: string }
@@ -1684,7 +1702,7 @@ export type Database = {
           attention_required: boolean
           concept_id: string
           concept_title: string
-          distinct_completed_test_sessions: number
+          distinct_completed_test_sessions: number | null
           distinct_test_questions: number
           evidence_reason: string
           learner_state: string
@@ -1705,7 +1723,7 @@ export type Database = {
       }
       get_my_tests_first_concept_progress: {
         Args: never
-        Returns: { active_primary_question_count: number; attention_required: boolean; concept_id: string; concept_title: string; distinct_completed_test_sessions: number; distinct_test_questions: number; doubt_answers: number; evidence_reason: string; learner_state: string; next_review_on: string | null; safe_accuracy: number | null; topic_id: string; topic_name: string; topic_number: number }[]
+        Returns: { active_primary_question_count: number; attention_required: boolean; concept_id: string; concept_title: string; distinct_completed_test_sessions: number | null; distinct_test_questions: number; doubt_answers: number | null; evidence_reason: string; learner_state: string; next_review_on: string | null; safe_accuracy: number | null; topic_id: string; topic_name: string; topic_number: number }[]
       }
       create_exam_simulation: {
         Args: { p_duration_minutes?: number; p_question_count?: number }

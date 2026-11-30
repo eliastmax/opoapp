@@ -8,8 +8,8 @@ export type TestsFirstState =
 
 export type TestsFirstProgressRow = Omit<
   Database["public"]["Functions"]["get_my_tests_first_concept_progress"]["Returns"][number],
-  "learner_state"
-> & { learner_state: TestsFirstState };
+  "learner_state" | "priority_rank"
+> & { learner_state: TestsFirstState; priority_rank?: number };
 
 export const TESTS_FIRST_STATE_LABELS: Record<TestsFirstState, string> = {
   not_evaluated: "No evaluado",
@@ -28,7 +28,7 @@ export const TESTS_FIRST_STATE_STYLES: Record<TestsFirstState, string> = {
 export function hasLearnerAttention(row: TestsFirstProgressRow) {
   return (
     (row.attention_required || row.learner_state === "needs_reinforcement") &&
-    (row.distinct_test_questions > 0 || row.doubt_answers > 0)
+    (row.distinct_test_questions > 0 || (row.doubt_answers ?? 0) > 0)
   );
 }
 

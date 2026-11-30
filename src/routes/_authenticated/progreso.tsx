@@ -29,6 +29,7 @@ import {
   TrainingError,
   trainingCard,
 } from "@/components/training-visuals";
+import { PremiumLink } from "@/components/premium-plan";
 import { useActiveOpposition } from "@/hooks/use-active-opposition";
 import {
   useConceptTraining,
@@ -734,34 +735,40 @@ function KnowledgeRow({
       </summary>
       <div className="space-y-3 border-t px-3.5 py-3">
         <p className="text-sm leading-relaxed text-muted-foreground">{evidenceDescription(row)}</p>
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-          <div>
-            <dt className="text-muted-foreground">Preguntas distintas</dt>
-            <dd className="font-bold">{row.distinct_test_questions}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Tests completados</dt>
-            <dd className="font-bold">{row.distinct_completed_test_sessions}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Respuestas con duda</dt>
-            <dd className="font-bold">{row.doubt_answers}</dd>
-          </div>
-          {row.safe_accuracy !== null && (
-            <div>
-              <dt className="text-muted-foreground">Acierto con muestra suficiente</dt>
-              <dd className="font-bold">{row.safe_accuracy}%</dd>
-            </div>
-          )}
-          <div>
-            <dt className="text-muted-foreground">Preguntas activas para entrenar</dt>
-            <dd className="font-bold">{row.active_primary_question_count}</dd>
-          </div>
-        </dl>
-        {row.next_review_on && (
-          <p className="text-xs font-semibold text-primary">
-            Próxima comprobación · {reviewDate.format(new Date(row.next_review_on))}
-          </p>
+        {row.distinct_completed_test_sessions === null ? (
+          <PremiumLink>Ver análisis avanzado con Premium</PremiumLink>
+        ) : (
+          <>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+              <div>
+                <dt className="text-muted-foreground">Preguntas distintas</dt>
+                <dd className="font-bold">{row.distinct_test_questions}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Tests completados</dt>
+                <dd className="font-bold">{row.distinct_completed_test_sessions}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Respuestas con duda</dt>
+                <dd className="font-bold">{row.doubt_answers}</dd>
+              </div>
+              {row.safe_accuracy !== null && (
+                <div>
+                  <dt className="text-muted-foreground">Acierto con muestra suficiente</dt>
+                  <dd className="font-bold">{row.safe_accuracy}%</dd>
+                </div>
+              )}
+              <div>
+                <dt className="text-muted-foreground">Preguntas activas para entrenar</dt>
+                <dd className="font-bold">{row.active_primary_question_count}</dd>
+              </div>
+            </dl>
+            {row.next_review_on && (
+              <p className="text-xs font-semibold text-primary">
+                Próxima comprobación · {reviewDate.format(new Date(row.next_review_on))}
+              </p>
+            )}
+          </>
         )}
         {row.active_primary_question_count > 0 && (
           <Button className="h-11" variant="outline" disabled={busy} onClick={onStart}>
