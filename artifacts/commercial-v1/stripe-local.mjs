@@ -301,6 +301,9 @@ async function route(request) {
   };
   if (!reads[table] || request.method !== "GET") return json([]);
   let rows = await run(reads[table]);
+  if (table === "oppositions" && url.searchParams.has("id")) {
+    rows = rows.filter((row) => url.searchParams.get("id") === "eq." + row.id);
+  }
   if (table === "tests") {
     const completed = url.searchParams.get("completado");
     if (completed) rows = rows.filter((row) => row.completado === (completed === "eq.true"));
