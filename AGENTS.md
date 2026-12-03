@@ -8,3 +8,6 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+## Textos visibles
+Aplica [la identidad verbal de OpoNexus](docs/governance/identidad-verbal.md) a cada texto de interfaz nuevo o modificado. No sustituye ninguna regla de gobernanza, seguridad, rigor académico o autorización comercial.
