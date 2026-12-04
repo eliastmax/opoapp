@@ -9,3 +9,7 @@ Al pulsar una valoración se guarda únicamente ese tema, conservando el resto d
 `bun test src/lib/__tests__/personalization-review.test.ts src/lib/__tests__/eli99-tests-first-shell.test.ts`; TypeScript y compilación local siguiendo el [ensayo Premium](../eli25-premium-recap/README.md). Dejar sus tres indicadores comerciales apagados y usar `VITE_OPONEXUS_PERSONALIZATION_REVIEW=enabled` solo en la copia de prueba.
 
 Arrancar el servidor local de revisión (puerto 17895) y ejecutar `python docs/review/eli24-personalization/check-mobile.py` con Python Playwright y Chromium disponibles. Con `PERSONALIZATION_SHOT` se guarda una captura local. Repetir con el indicador apagado y `PERSONALIZATION_OFF=1` para comprobar que no se ofrece la pantalla ni se consulta el perfil de preparación. El navegador intercepta la API y bloquea la red externa. El ensayo no acredita permisos de un Supabase real ni sustituye la aceptación integral.
+
+## Regresión editorial de Hoy
+
+Sobre compilación local con comercio apagado, ejecutar el mismo ensayo con `TODAY_EDITORIAL=needs_reinforcement`, `TODAY_EDITORIAL=not_evaluated` y `TODAY_EDITORIAL=mastered`. Cada caso suministra su evidencia sintética a la API; el navegador comprueba el texto contextual y conserva la acción funcional de iniciar o configurar. No se toca el motor ni se exige la opción de personalización.

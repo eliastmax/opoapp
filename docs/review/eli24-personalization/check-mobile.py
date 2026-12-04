@@ -90,6 +90,12 @@ def fixture(route):
         marks.update(payload["p_topic_assessments"])
         profile["current_topic_id"] = payload["p_current_topic_id"]
         return route.fulfill(status=204, headers=headers)
+    if name == "get_my_tests_first_concept_progress" and os.environ.get("TODAY_EDITORIAL"):
+        kind = os.environ["TODAY_EDITORIAL"]
+        return out([dict(concept_id=uuid(850), topic_number=14, concept_title="Conocimiento de prueba",
+                         learner_state=kind, active_primary_question_count=7,
+                         distinct_test_questions=2 if kind == "needs_reinforcement" else 0,
+                         attention_required=False, doubt_answers=0)])
     if name.startswith("eli25_"):
         unexpected.append(name)
     return out([])
@@ -105,6 +111,21 @@ with sync_playwright() as pw:
     page = ctx.new_page()
     page.goto(origin + "/inicio")
     expect(page.get_by_role("heading", name="Hola, Persona")).to_be_visible(timeout=12000)
+    editorial = os.environ.get("TODAY_EDITORIAL")
+    if editorial:
+        title = {"needs_reinforcement": "Vamos a por lo que se te resiste.",
+                 "not_evaluated": "Nos queda terreno por explorar.",
+                 "mastered": "Prepara tu próximo test"}[editorial]
+        expect(page.get_by_role("heading", name=title)).to_be_visible(timeout=12000)
+        if editorial == "mastered":
+            expect(page.get_by_role("button", name="Configurar test")).to_be_visible()
+            expect(page.get_by_text("Vamos a por lo que se te resiste.")).to_have_count(0)
+        else:
+            expect(page.get_by_role("button", name="Iniciar entrenamiento")).to_be_visible()
+        assert not unexpected and not saved
+        print(f"PASS Hoy editorial: {editorial}")
+        raise SystemExit(0)
+
     link = page.get_by_role("link", name="Personalización máxima")
     if os.environ.get("PERSONALIZATION_OFF"):
         expect(link).to_have_count(0)

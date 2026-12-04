@@ -33,6 +33,7 @@ import {
 } from "@/hooks/use-training-overview";
 import { supabase } from "@/integrations/supabase/client";
 import { personalizationReviewEnabled } from "@/lib/personalization-review";
+import { todayRecommendationCopy } from "@/lib/today-copy";
 import { displayName } from "@/lib/user-greeting";
 import { coverage, recommendKnowledge } from "@/lib/training-overview";
 import { cn } from "@/lib/utils";
@@ -96,6 +97,8 @@ function InicioPage() {
   });
   const unfinished = today.data?.unfinished;
   const recommendation = progress.data && recommendKnowledge(progress.data);
+  const recommendationCopy = recommendation &&
+    todayRecommendationCopy(recommendation.reason, recommendation.row.topic_number);
   const summary = progress.data && coverage(progress.data);
   const loading =
     today.isLoading ||
@@ -116,7 +119,7 @@ function InicioPage() {
           {!activity.isError && activity.data && <Streak days={activity.data.streak} />}
         </div>
         <p className="text-sm text-muted-foreground">
-          Cada entrenamiento te ayuda a decidir qué repasar.
+          Estudia todo el temario. Aquí puedes ver qué conviene reforzar.
         </p>
       </header>
 
@@ -152,18 +155,10 @@ function InicioPage() {
             })
           }
         />
-      ) : recommendation && !progress.isError ? (
+      ) : recommendation && recommendationCopy && !progress.isError ? (
         <PrimaryCard
-          title={
-            recommendation.reason === "reinforce"
-              ? "Refuerza lo trabajado"
-              : "Comprueba lo que sabes"
-          }
-          description={
-            recommendation.reason === "reinforce"
-              ? `Tus respuestas del tema ${recommendation.row.topic_number} señalan dónde te conviene practicar.`
-              : `Empieza con preguntas del tema ${recommendation.row.topic_number} para reunir evidencia.`
-          }
+          title={recommendationCopy.title}
+          description={recommendationCopy.detail}
           action="Iniciar entrenamiento"
           questions={`${recommendation.questionCount} preguntas`}
           duration={`${recommendation.questionCount}–${recommendation.questionCount * 2} min aprox.`}
