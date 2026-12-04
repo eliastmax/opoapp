@@ -55,7 +55,7 @@ describe("ELI-98 tests-first learner integration", () => {
     expect(testRoute).toContain('rpc("confirm_test_answer"');
     expect(testRoute).toContain("Confirmar respuesta");
     expect(testRoute).toContain("feedback?.feedback_revealed");
-    expect(testRoute).toContain("disabled={item.confirmed");
+    expect(testRoute).toMatch(/disabled=\{\s*item\.confirmed\s*\|\|/);
     expect(testRoute).not.toContain("respuesta_correcta");
     expect(testRoute).not.toContain("questions!test_answers_question_id_fkey(*)");
   });
