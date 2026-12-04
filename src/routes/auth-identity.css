@@ -1,0 +1,78 @@
+.opn-auth {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: calc(env(safe-area-inset-top, 0px) + 1.5rem) 1rem
+    calc(env(safe-area-inset-bottom, 0px) + 1.5rem);
+  background: #faf8ff;
+  color: #252044;
+}
+.opn-auth-shell {
+  width: min(100%, 28rem);
+}
+.opn-auth-brand {
+  margin-bottom: 1.25rem;
+}
+.opn-auth-brand .opn-wordmark {
+  display: block;
+  width: clamp(8.35rem, 24vw, 11rem);
+  height: auto;
+}
+.opn-auth-heading {
+  margin-bottom: 1rem;
+}
+.opn-auth-heading h1 {
+  font-size: clamp(1.65rem, 6vw, 2.25rem);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+}
+.opn-auth-heading p {
+  margin-top: 0.45rem;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+.opn-auth-form {
+  padding: clamp(0.85rem, 4vw, 1.3rem);
+  border: 1px solid #e8defc;
+  border-radius: 1.15rem;
+  background: #fff;
+}
+.opn-auth-form [role="tablist"] {
+  min-height: 44px;
+  background: #efe6ff;
+  color: #252044;
+}
+.opn-auth-form input {
+  min-height: 44px;
+  color: #252044;
+  background: #fff;
+  border-color: #b19dce;
+  font-size: 1rem;
+}
+.opn-auth-form button:not([role="tab"]) {
+  min-height: 44px;
+}
+.opn-auth-form button[type="submit"],
+.opn-auth-form .opn-auth-primary {
+  background: #7949ed;
+  color: #fff;
+}
+.opn-auth :is(button, input, a):focus-visible {
+  outline: 2px solid #6136cf;
+  outline-offset: 3px;
+}
+.opn-auth-continuity {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.7rem;
+  background: #efe6ff;
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+.opn-auth-continuity svg {
+  flex: none;
+  color: #6136cf;
+}

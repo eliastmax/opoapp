@@ -21,3 +21,7 @@ node docs/review/eli24-landing-compact/continuity/guest-transfer-db.mjs
 El ensayo crea un certificado efímero y lo elimina junto con la base. Para grabar, definir `ELI24_RECORD_FRAMES` con un directorio autorizado vacío e interpretar el `timeline.txt` como entrada concat de FFmpeg. La grabación muestra exclusivamente datos ficticios.
 
 Se corrigió un estado contradictorio detectado en la primera grabación: cuando hay una evaluación pero todavía no hay entrenamientos, Historial muestra «Aún no tienes entrenamientos», no «Tu historial está vacío». La prueba cubre esta distinción.
+
+## Continuidad visual del registro
+
+El formulario reutiliza la marca de la portada y muestra la continuidad solo en el alta procedente de la evaluación. No cambia la confirmación, las condiciones legales ni las reglas de guardado. Para comprobar alta normal y desde evaluación, entrada y recuperación, sirve la misma compilación con `node docs/review/eli25-premium-recap/serve-netlify-review.mjs "$PWD"` y ejecuta `ELI24_CHROMIUM=<binario local> python docs/review/eli24-landing-compact/continuity/check-auth-identity.py` desde la raíz. Verifica los tres tamaños, foco visible, CTA Digital Violet y ausencia de desbordamiento en alta. No envía correos.
