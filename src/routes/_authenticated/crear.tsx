@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import React, { useState, useMemo, useEffect, type ReactNode } from "react";
+import React, { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -67,6 +67,8 @@ import {
 } from "@/lib/multi-topic";
 import { useActiveOpposition } from "@/hooks/use-active-opposition";
 import { topicLabel } from "@/lib/topic-label";
+import { atomicManualPracticeEnabled, manualPractice } from "@/lib/save-manual-practice";
+import { toUserFacingError } from "@/lib/user-facing-error";
 
 export const Route = createFileRoute("/_authenticated/crear")({
   validateSearch: (
@@ -94,7 +96,9 @@ function CrearPage({
   review?: "falladas" | "dudas";
 }) {
   const navigate = useNavigate();
-  const oppositionId = useActiveOpposition().data?.id;
+  const opposition = useActiveOpposition().data;
+  const oppositionId = opposition?.id;
+  const startingRef = useRef(false);
   const [contentScope, setContentScope] = useState<ContentScope>("tema");
   const [chosenTopicId, setTopicId] = useState(initialTopic ?? "");
   const [multiTopicIds, setMultiTopicIds] = useState<string[]>([]);
@@ -266,7 +270,8 @@ function CrearPage({
   }
 
   async function iniciar() {
-    if (!canStart) return;
+    if (!canStart || startingRef.current) return;
+    startingRef.current = true;
     setStarting(true);
     try {
       const { data: userData } = await supabase.auth.getUser();
@@ -359,59 +364,79 @@ function CrearPage({
         return;
       }
 
-      // Query pool
-      let q = supabase.from("questions").select("id").eq("activa", true).eq("topic_id", topicId);
-      q =
-        selectedStage === "aprendizaje"
-          ? q.or("nivel_pedagogico.eq.aprendizaje,nivel_pedagogico.is.null")
-          : q.eq("nivel_pedagogico", selectedStage);
-      if (subtopicIds.length > 0) q = q.in("subtopic_id", subtopicIds);
-      const { data: pool, error: e1 } = await q;
-      if (e1) throw e1;
-      let ids = (pool ?? []).map((p) => p.id);
+      async function selectManualQuestions(): Promise<string[] | null> {
+        let q = supabase.from("questions").select("id").eq("activa", true).eq("topic_id", topicId);
+        q =
+          selectedStage === "aprendizaje"
+            ? q.or("nivel_pedagogico.eq.aprendizaje,nivel_pedagogico.is.null")
+            : q.eq("nivel_pedagogico", selectedStage);
+        if (subtopicIds.length > 0) q = q.in("subtopic_id", subtopicIds);
+        const { data: pool, error: e1 } = await q;
+        if (e1) throw e1;
+        let ids = (pool ?? []).map((p) => p.id);
 
-      if (modalidad === "nuevas") {
-        const { data: answered } = await supabase
-          .from("test_answers")
-          .select("question_id")
-          .not("correcta", "is", null);
-        const seen = new Set((answered ?? []).map((a) => a.question_id));
-        ids = ids.filter((id) => !seen.has(id));
-      } else if (modalidad === "falladas") {
-        let failedQuery = supabase
-          .from("active_failed_questions")
-          .select("question_id")
-          .eq("user_id", userId)
-          .eq("topic_id", topicId);
-        if (subtopicIds.length > 0) failedQuery = failedQuery.in("subtopic_id", subtopicIds);
-        const { data: activeFailures, error: activeFailuresError } = await failedQuery;
-        if (activeFailuresError) throw activeFailuresError;
-        ids = keepActiveFailureIds(ids, activeFailures ?? []);
-      } else if (modalidad === "dudas") {
-        let doubtQuery = supabase
-          .from("active_doubt_questions")
-          .select("question_id")
-          .eq("user_id", userId)
-          .eq("topic_id", topicId);
-        if (subtopicIds.length > 0) doubtQuery = doubtQuery.in("subtopic_id", subtopicIds);
-        const { data: activeDoubts, error: activeDoubtsError } = await doubtQuery;
-        if (activeDoubtsError) throw activeDoubtsError;
-        ids = keepActiveDoubtIds(ids, activeDoubts ?? []);
+        if (modalidad === "nuevas") {
+          const { data: answered, error: answersError } = await supabase
+            .from("test_answers")
+            .select("question_id")
+            .not("correcta", "is", null);
+          if (answersError) throw answersError;
+          const seen = new Set((answered ?? []).map((a) => a.question_id));
+          ids = ids.filter((id) => !seen.has(id));
+        } else if (modalidad === "falladas") {
+          let failedQuery = supabase
+            .from("active_failed_questions")
+            .select("question_id")
+            .eq("user_id", userId)
+            .eq("topic_id", topicId);
+          if (subtopicIds.length > 0) failedQuery = failedQuery.in("subtopic_id", subtopicIds);
+          const { data: activeFailures, error: activeFailuresError } = await failedQuery;
+          if (activeFailuresError) throw activeFailuresError;
+          ids = keepActiveFailureIds(ids, activeFailures ?? []);
+        } else if (modalidad === "dudas") {
+          let doubtQuery = supabase
+            .from("active_doubt_questions")
+            .select("question_id")
+            .eq("user_id", userId)
+            .eq("topic_id", topicId);
+          if (subtopicIds.length > 0) doubtQuery = doubtQuery.in("subtopic_id", subtopicIds);
+          const { data: activeDoubts, error: activeDoubtsError } = await doubtQuery;
+          if (activeDoubtsError) throw activeDoubtsError;
+          ids = keepActiveDoubtIds(ids, activeDoubts ?? []);
+        }
+
+        if (ids.length === 0) {
+          toast.error("No hay preguntas con esos filtros");
+          return null;
+        }
+        if (ids.length < cantidad) toast.warning(`Solo hay ${ids.length} preguntas disponibles`);
+
+        // shuffle
+        for (let i = ids.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [ids[i], ids[j]] = [ids[j], ids[i]];
+        }
+        return ids.slice(0, Math.min(cantidad, ids.length));
       }
 
-      if (ids.length === 0) {
-        toast.error("No hay preguntas con esos filtros");
-        setStarting(false);
+      if (atomicManualPracticeEnabled && opposition?.code === "auxiliar-administrativo-sms") {
+        const request = {
+          userId, oppositionId: opposition.id, mode: modalidad,
+          stage: selectedStage, freeMode: stageFreeMode,
+          context: ["crear", topicId, [...subtopicIds].sort(), cantidad],
+        };
+        const testId = await manualPractice.create(request, selectManualQuestions);
+        if (testId) {
+          await navigate({
+            to: "/test/$id", params: { id: testId },
+            search: { block: undefined, session: undefined },
+          });
+          manualPractice.acknowledge(request);
+        }
         return;
       }
-      if (ids.length < cantidad) toast.warning(`Solo hay ${ids.length} preguntas disponibles`);
-
-      // shuffle
-      for (let i = ids.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [ids[i], ids[j]] = [ids[j], ids[i]];
-      }
-      const chosen = ids.slice(0, Math.min(cantidad, ids.length));
+      const chosen = await selectManualQuestions();
+      if (!chosen) return;
 
       const { data: test, error: eTest } = await supabase
         .from("tests")
@@ -442,7 +467,9 @@ function CrearPage({
         search: { block: undefined, session: undefined },
       });
     } catch (e) {
-      toast.error((e as Error).message);
+      toast.error(toUserFacingError(e).message);
+    } finally {
+      startingRef.current = false;
       setStarting(false);
     }
   }

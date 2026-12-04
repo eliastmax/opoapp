@@ -60,6 +60,7 @@ import {
 } from "@/lib/tests-first-progress";
 import { Badge } from "@/components/ui/badge";
 import { toUserFacingError } from "@/lib/user-facing-error";
+import { atomicManualPracticeEnabled, manualPractice } from "@/lib/save-manual-practice";
 
 export const Route = createFileRoute("/_authenticated/resultados/$id")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -116,6 +117,8 @@ function ResultadosPage() {
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const [continuingSession, setContinuingSession] = useState(false);
   const [startingWeakPoints, setStartingWeakPoints] = useState(false);
+  const [repeatingManually, setRepeatingManually] = useState(false);
+  const repeatInFlight = useRef(false);
 
   async function continueGuidedSession() {
     if (!search.block) return;
@@ -225,122 +228,66 @@ function ResultadosPage() {
     if (a.correcta) byTopic[topicName].ok++;
   });
 
-  async function repetirFalladas() {
-    const { data: userData } = await supabase.auth.getUser();
-    const userId = userData.user!.id;
-    const historicalIds = falladas.map((f) => f.question_id);
-    if (historicalIds.length === 0) {
-      toast.error("No hay falladas");
-      return;
-    }
+  async function repetir(mode: "falladas" | "dudas") {
+    if (repeatInFlight.current) return;
+    repeatInFlight.current = true;
+    setRepeatingManually(true);
+    try {
+      const historicalIds = (mode === "falladas" ? falladas : dudosas).map((a) => a.question_id);
+      async function selectQuestions(): Promise<string[] | null> {
+        if (historicalIds.length === 0) {
+          toast.info(mode === "falladas" ? "No hay fallos en este test." : "No hay dudas en este test.");
+          return null;
+        }
+        const { data: activeRows, error } = await supabase
+          .from(mode === "falladas" ? "active_failed_questions" : "active_doubt_questions")
+          .select("question_id")
+          .eq("user_id", user.id)
+          .in("question_id", historicalIds);
+        if (error) throw error;
+        const qids = (mode === "falladas" ? keepActiveFailureIds : keepActiveDoubtIds)(
+          historicalIds, activeRows ?? [],
+        );
+        if (!qids.length) {
+          toast.success(mode === "falladas" ? "Estas preguntas ya están corregidas." : "Estas dudas ya están repasadas.");
+          return null;
+        }
+        return qids;
+      }
+      const search = { block: undefined, session: undefined };
+      if (atomicManualPracticeEnabled && opposition.data?.code === "auxiliar-administrativo-sms") {
+        const request = {
+          userId: user.id, oppositionId: opposition.data.id, mode, stage: t.learning_stage,
+          freeMode: t.stage_free_mode, context: ["resultados", id],
+        };
+        const testId = await manualPractice.create(request, selectQuestions);
+        if (testId) {
+          await navigate({ to: "/test/$id", params: { id: testId }, search });
+          manualPractice.acknowledge(request);
+        }
+        return;
+      }
 
-    const { data: activeRows, error: activeError } = await supabase
-      .from("active_failed_questions")
-      .select("question_id")
-      .eq("user_id", userId)
-      .in("question_id", historicalIds);
-    if (activeError) {
-      toast.error(activeError.message);
-      return;
+      const qids = await selectQuestions();
+      if (!qids) return;
+      const { data: newTest, error } = await supabase
+        .from("tests")
+        .insert({
+          user_id: user.id, tipo: mode, learning_stage: t.learning_stage,
+          stage_free_mode: t.stage_free_mode, numero_preguntas: qids.length, sin_responder: qids.length,
+        }).select().single();
+      if (error) throw error;
+      const { error: answersError } = await supabase.from("test_answers").insert(
+        qids.map((qid, i) => ({ user_id: user.id, test_id: newTest.id, question_id: qid, orden: i + 1 })),
+      );
+      if (answersError) throw answersError;
+      await navigate({ to: "/test/$id", params: { id: newTest.id }, search });
+    } catch (error) {
+      toast.error(toUserFacingError(error).message);
+    } finally {
+      repeatInFlight.current = false;
+      setRepeatingManually(false);
     }
-
-    const qids = keepActiveFailureIds(historicalIds, activeRows ?? []);
-    if (qids.length === 0) {
-      toast.success("Estas preguntas ya están corregidas");
-      return;
-    }
-
-    const { data: newTest, error } = await supabase
-      .from("tests")
-      .insert({
-        user_id: userId,
-        tipo: "falladas",
-        learning_stage: t.learning_stage,
-        stage_free_mode: t.stage_free_mode,
-        numero_preguntas: qids.length,
-        sin_responder: qids.length,
-      })
-      .select()
-      .single();
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-    const rows = qids.map((qid, i) => ({
-      user_id: userId,
-      test_id: newTest.id,
-      question_id: qid,
-      orden: i + 1,
-    }));
-    const { error: answersError } = await supabase.from("test_answers").insert(rows);
-    if (answersError) {
-      toast.error(answersError.message);
-      return;
-    }
-    navigate({
-      to: "/test/$id",
-      params: { id: newTest.id },
-      search: { block: undefined, session: undefined },
-    });
-  }
-
-  async function repetirDudas() {
-    const { data: userData } = await supabase.auth.getUser();
-    const userId = userData.user!.id;
-    const historicalIds = dudosas.map((answer) => answer.question_id);
-    if (historicalIds.length === 0) {
-      toast.error("No hay dudas en este test");
-      return;
-    }
-
-    const { data: activeRows, error: activeError } = await supabase
-      .from("active_doubt_questions")
-      .select("question_id")
-      .eq("user_id", userId)
-      .in("question_id", historicalIds);
-    if (activeError) {
-      toast.error(activeError.message);
-      return;
-    }
-
-    const qids = keepActiveDoubtIds(historicalIds, activeRows ?? []);
-    if (qids.length === 0) {
-      toast.success("Estas dudas ya están repasadas");
-      return;
-    }
-
-    const { data: newTest, error } = await supabase
-      .from("tests")
-      .insert({
-        user_id: userId,
-        tipo: "dudas",
-        learning_stage: t.learning_stage,
-        stage_free_mode: t.stage_free_mode,
-        numero_preguntas: qids.length,
-        sin_responder: qids.length,
-      })
-      .select()
-      .single();
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-    const rows = qids.map((qid, i) => ({
-      user_id: userId,
-      test_id: newTest.id,
-      question_id: qid,
-      orden: i + 1,
-    }));
-    const { error: answersError } = await supabase.from("test_answers").insert(rows);
-    if (answersError) {
-      toast.error(answersError.message);
-      return;
-    }
-    navigate({
-      to: "/test/$id",
-      params: { id: newTest.id },
-      search: { block: undefined, session: undefined },
-    });
   }
 
   async function trainWeakPoints() {
@@ -540,17 +487,17 @@ function ResultadosPage() {
 
       {falladas.length > 0 ? (
         <div className="mt-4 space-y-2">
-          <Button variant="outline" className="h-12 w-full" onClick={repetirFalladas}>
+          <Button variant="outline" className="h-12 w-full" disabled={repeatingManually} onClick={() => void repetir("falladas")}>
             <RefreshCcw className="h-4 w-4" /> Practicar de nuevo las falladas
           </Button>
           {dudosas.length > 0 && (
-            <Button variant="outline" className="h-11 w-full" onClick={repetirDudas}>
+            <Button variant="outline" className="h-11 w-full" disabled={repeatingManually} onClick={() => void repetir("dudas")}>
               Practicar las dudas
             </Button>
           )}
         </div>
       ) : dudosas.length > 0 ? (
-        <Button variant="outline" className="mt-4 h-12 w-full" onClick={repetirDudas}>
+        <Button variant="outline" className="mt-4 h-12 w-full" disabled={repeatingManually} onClick={() => void repetir("dudas")}>
           <RefreshCcw className="h-4 w-4" /> Practicar de nuevo las dudas
         </Button>
       ) : null}

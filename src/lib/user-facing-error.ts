@@ -15,6 +15,8 @@ function technical(error: unknown) {
 export function toUserFacingError(error: unknown): UserFacingError {
   const value = technical(error);
   const text = `${value.code} ${value.message}`.toLowerCase();
+  if (/oponexus_free_daily_limit/.test(text)) return { category: "rate_limited", message: "No quedan suficientes preguntas nuevas para esta selección. Ajusta la cantidad o prueba un repaso.", retryable: false };
+  if (/oponexus_manual_selection_invalid|oponexus_manual_request_mismatch/.test(text)) return { category: "empty_pool", message: "La selección ha cambiado. Puedes volver a preparar el test.", retryable: true };
   if (/invalid login credentials|invalid_credentials/.test(text)) return { category: "invalid_credentials", message: "El email o la contraseña no son correctos.", retryable: true };
   if (/email not confirmed|email_not_confirmed/.test(text)) return { category: "email_unconfirmed", message: "Confirma tu correo antes de entrar.", retryable: true };
   if (/already registered|user_already_exists|already been registered/.test(text)) return { category: "already_registered", message: "No se ha podido crear la cuenta. Prueba a iniciar sesión o recuperar la contraseña.", retryable: false };
