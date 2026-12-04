@@ -84,7 +84,7 @@ export async function runBrowserFixture({cluster,owner,topic,keyPath,certPath,se
           claimCount += 1;
           // Independently of the browser, the first claim is stored in PostgreSQL.
           // Drop its response and verify the ordinary retry keeps just one row.
-          if (claimCount===1) { return json({error:"fixture_response_lost"},503); }
+          if (claimCount===1 && process.env.ELI24_FULLLOCAL!=="1") { return json({error:"fixture_response_lost"},503); }
         }
         reply.headers.forEach((value,name)=>res.setHeader(name,value));
         res.writeHead(reply.status);
@@ -113,6 +113,11 @@ export async function runBrowserFixture({cluster,owner,topic,keyPath,certPath,se
         if(name==="profiles") return json([{id:uid,nombre:"Cuenta de prueba",active_opposition_id:opp}]);
         if(name==="oppositions") return json([{id:opp,code:"auxiliar-administrativo-sms",name:"Auxiliar Administrativo SMS"}]);
         if(name==="product_tour_states") return json([{user_id:uid,completed_at:"2026-01-01T00:00:00Z",completion_kind:"completed"}]);
+        if(process.env.ELI24_FULLLOCAL==="1") {
+          if(name==="topics") return json([{id:topic,numero:1,nombre:"Tema ficticio 1",subject_id:null}]);
+          if(name==="eli25_get_premium_trial") return json([{can_start:true,is_active:false,started_at:null,expires_at:null}]);
+          if(name==="eli25_get_free_quota") throw Error("The unified review must not enable Free 20");
+        }
         return json([]);
       }
       const filename=resolve(distPath,"."+target.pathname);
@@ -142,7 +147,8 @@ export async function runBrowserFixture({cluster,owner,topic,keyPath,certPath,se
       return;
     }
     await runBrowser("./check-browser-transfer.py");
-    assert.equal(claimCount,2);
+    if(process.env.ELI24_FULLLOCAL==="1") assert.ok(claimCount>=1);
+    else assert.equal(claimCount,2);
     assert.ok(backendCalls > 20);
     assert.ok(verifiedCalls >= 2);
     const entries=(await owner.query("SELECT user_id, summary FROM eli24_guest_private.history")).rows;

@@ -3,13 +3,26 @@ import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 origin="https://127.0.0.1:17943"
+full_local=os.environ.get("ELI24_FULLLOCAL")=="1"
+backend="https://kimswvynzehmilqydcgz.supabase.co"
 proof=Path(os.environ["ELI24_EVIDENCE_DIR"]) if os.environ.get("ELI24_EVIDENCE_DIR") else None
 with sync_playwright() as pw:
   browser=pw.chromium.launch(executable_path=os.environ["ELI24_CHROMIUM"],args=["--no-sandbox"])
   ctx=browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,ignore_https_errors=True)
   def local(r):
-    if r.request.url.startswith(origin+"/"): r.continue_()
-    else: r.abort()
+    req=r.request
+    if req.url.startswith(origin+"/"):
+      return r.continue_()
+    if full_local and req.url.startswith(backend+"/"):
+      # Browser-side contract keeps its own origin; every request is handled at loopback.
+      target=origin+req.url[len(backend):]
+      headers={"access-control-allow-origin":origin, "access-control-allow-methods":"GET,POST,OPTIONS",
+               "access-control-allow-headers":"authorization,apikey,content-type,x-client-info,accept-profile,content-profile,x-supabase-api-version"}
+      if req.method=="OPTIONS":
+        return r.fulfill(status=204,headers=headers)
+      res=ctx.request.fetch(target,method=req.method,headers=req.headers,data=req.post_data_buffer,max_redirects=0)
+      return r.fulfill(status=res.status,headers={**res.headers,**headers},body=res.body())
+    return r.abort()
   ctx.route("**/*",local)
   page=ctx.new_page()
   recording=os.environ.get("ELI24_RECORD_FRAMES")
@@ -32,10 +45,14 @@ with sync_playwright() as pw:
 
   page.goto(origin+"/")
   panel=page.locator("#opn-evaluacion")
+  if full_local:
+    offer=page.get_by_role("region",name="Por una vez, tú eres el Tribunal.")
+    expect(offer.get_by_text("8,99 €/mes",exact=True)).to_be_visible()
   panel.get_by_role("combobox").select_option(os.environ["ELI24_SYNTHETIC_TOPIC"])
   if proof: panel.screenshot(path=proof/"OpoNexus-evaluacion-selector-Prueba.png")
   panel.get_by_role("button",name="Que sea lo que el BOE quiera").click()
   expect(page).to_have_url(origin+"/evaluacion")
+  if full_local: expect(offer).to_have_count(0)
   for i in range(1,11):
     expect(panel.get_by_role("heading",name=f"Pregunta {i} de 10",exact=True)).to_be_visible(timeout=9000)
     expect(panel.get_by_text("Explicación sintética.")).to_have_count(0)
@@ -87,12 +104,13 @@ with sync_playwright() as pw:
   expect(page.get_by_role("heading",name="Tu dominio del temario")).to_have_count(0)
   expect(page.get_by_text("10 preguntas · 7 aciertos",exact=False)).to_be_visible()
   if proof: page.get_by_role("region",name="Evaluación inicial").screenshot(path=proof/"OpoNexus-evaluacion-transferida-Prueba.png")
-  assert any(c["name"]=="__Host-oponexus-evaluation" for c in ctx.cookies())
-  # The response was lost after commit: the cookie remains, so reopen normal auth
-  # to retry using the same account and session, not a forged guest action.
-  page.goto(origin+"/auth?mode=login")
-  page.wait_for_url("**/inicio")
-  expect(page.get_by_role("region",name="Evaluación inicial").get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
+  if not full_local:
+    assert any(c["name"]=="__Host-oponexus-evaluation" for c in ctx.cookies())
+    # The response was lost after commit: the cookie remains, so reopen normal auth
+    # to retry using the same account and session, not a forged guest action.
+    page.goto(origin+"/auth?mode=login")
+    page.wait_for_url("**/inicio")
+    expect(page.get_by_role("region",name="Evaluación inicial").get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
   assert not any(c["name"]=="__Host-oponexus-evaluation" for c in ctx.cookies())
   page.reload()
   expect(page.get_by_role("region",name="Evaluación inicial").get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
@@ -124,6 +142,24 @@ with sync_playwright() as pw:
     expect(page.get_by_role("button",name="Iniciar entrenamiento")).to_be_visible()
     expect(page.get_by_role("region",name="Evaluación inicial").get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
     print("PASS: initial topic suggestion from observed mistakes, and normal recommendation after simulated authenticated activity.")
+  if full_local:
+    def go(label,path):
+      page.get_by_role("link",name=label,exact=True).filter(visible=True).click()
+      expect(page).to_have_url(origin+path)
+    go("Hoy","/inicio")
+    go("Personalización máxima","/personalizacion")
+    expect(page.get_by_role("progressbar",name="Temas valorados")).to_have_attribute("aria-valuenow","0")
+    go("Volver a Hoy","/inicio")
+    go("Entrenar","/crear")
+    expect(page.get_by_role("heading",name="Crear test")).to_be_visible()
+    go("Progreso","/progreso")
+    expect(page.get_by_role("heading",name="Progreso",exact=True)).to_be_visible()
+    go("Ajustes","/ajustes")
+    expect(page.get_by_role("heading",name="Prueba de Premium")).to_be_visible()
+    expect(page.get_by_text("No hay una prueba activa en esta cuenta.",exact=True)).to_be_visible()
+    go("Historial","/historial")
+    expect(page.get_by_role("region",name="Evaluación inicial").get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
+    print("PASS: same local build/account from landing and diagnostic through training, progress, history, personalization and Premium.")
   if recording:
     evidence_pause()
     tape.send("Page.stopScreencast")
