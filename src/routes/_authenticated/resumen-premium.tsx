@@ -17,7 +17,7 @@ function PremiumRecapPage() {
   const { user } = Route.useRouteContext();
   const opposition = useActiveOpposition();
   const eligible =
-    opposition.data?.code === "auxiliar-administrativo-sms" && !!user.email_confirmed_at;
+    opposition.data?.code === "auxiliar-administrativo-sms" && !!user.email_confirmed_at && !user.is_anonymous;
   const offer = usePremiumRecapOffer(user.id, eligible);
   const activity = usePremiumRecapActivity(
     user.id,

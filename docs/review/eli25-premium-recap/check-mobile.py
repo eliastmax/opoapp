@@ -13,6 +13,7 @@ origin = "http://127.0.0.1:17895"
 backend = "https://kimswvynzehmilqydcgz.supabase.co"
 uid = "10000000-0000-4000-8000-000000000001"
 opp = "10000000-0000-4000-8000-000000000002"
+test_id = "10000000-0000-4000-8000-000000000050"
 start = "2026-03-26T14:00:00.000Z"
 expiry = "2026-04-02T14:00:00.000Z"
 exp = int(time.time()) + 86400
@@ -41,12 +42,13 @@ def run(browser, width, now, rows, active, scenario):
     checks = []
     forbidden = []
     transitioned = False
+    scenario_user = dict(user, is_anonymous=True) if scenario == "anonymous" else user
     context = browser.new_context(viewport={"width": width, "height": 844},
                                   is_mobile=True, has_touch=True, reduced_motion="no-preference" if scenario == "partial" else "reduce")
     context.add_init_script(
         "if(location.origin===" + json.dumps(origin) +
         ") localStorage.setItem('sb-kimswvynzehmilqydcgz-auth-token'," +
-        json.dumps(json.dumps(session)) + ")"
+        json.dumps(json.dumps(dict(session, user=scenario_user))) + ")"
     )
 
     def route(request):
@@ -69,13 +71,20 @@ def run(browser, width, now, rows, active, scenario):
         if req.method == "OPTIONS":
             return request.fulfill(status=204, headers=headers)
         if path == "user":
-            return respond(user)
+            return respond(scenario_user)
         if path == "profiles":
             return respond([dict(id=uid, active_opposition_id=opp, nombre="Persona de prueba")])
         if path == "oppositions":
             return respond([dict(id=opp, code="auxiliar-administrativo-sms", name="Auxiliar SMS")])
         if path == "product_tour_states":
             return respond([dict(user_id=uid, completed_at="2026-01-01", completion_kind="completed")])
+        if path == "get_my_completed_test_result":
+            return respond(dict(test=dict(id=test_id, user_id=uid, opposition_id=opp,
+                tipo="nuevas", numero_preguntas=10, aciertos=10, fallos=0,
+                sin_responder=0, porcentaje=100, completado=True, fecha_inicio=start,
+                fecha_finalizacion="2026-04-01T22:00:00Z", created_at=start,
+                exam_duration_minutes=None, learning_stage=None, stage_free_mode=False),
+                answers=[], selection=[]))
         if path == "eli25_get_free_quota":
             checks.append("quota")
             return respond([dict(remaining=None if active and not transitioned else 8, resets_at="2026-04-04T22:00:00Z")])
@@ -165,6 +174,33 @@ def run(browser, width, now, rows, active, scenario):
         context.close()
         print(f"PASS {scenario} ({width}px)")
         return
+    if scenario == "anonymous":
+        page.goto(origin + "/resumen-premium")
+        expect(page.get_by_role("heading", name="No hay un resumen pendiente")).to_be_visible(timeout=12000)
+        assert not checks
+        context.close()
+        print(f"PASS {scenario} ({width}px)")
+        return
+    if scenario == "results":
+        page.goto(origin + "/resultados/" + test_id + "?block=guided")
+        expect(page.get_by_role("heading", name="Resultados")).to_be_visible(timeout=12000)
+        expect(page.get_by_role("link", name="Ver mi resumen")).to_have_count(0)
+        assert not checks
+        page.goto(origin + "/resultados/" + test_id)
+        expect(page.get_by_role("heading", name="Resultados")).to_be_visible(timeout=12000)
+        button = page.get_by_role("link", name="Ver mi resumen")
+        expect(button).to_be_visible()
+        assert "activity" not in checks
+        button.click()
+        expect(page.get_by_role("heading", name="20 preguntas respondidas")).to_be_visible()
+        page.get_by_role("button", name="Omitir resumen").click()
+        expect(page).to_have_url(origin + "/inicio")
+        page.goto(origin + "/resultados/" + test_id)
+        expect(page.get_by_role("heading", name="Resultados")).to_be_visible(timeout=12000)
+        expect(button).to_have_count(0)
+        context.close()
+        print(f"PASS {scenario} ({width}px)")
+        return
     page.goto(origin + "/inicio")
     button = page.get_by_role("link", name="Ver mi resumen")
     if scenario in ("early", "off"):
@@ -219,7 +255,10 @@ with sync_playwright() as pw:
     rows = [row(1, "2026-03-27T18:00Z", 5, 5),
             row(2, "2026-03-28T18:00Z", 10, 0, "simulacro"),
             row(3, "2026-04-03T18:00Z", 120, 0)]
-    if os.environ.get("PREMIUM_TRANSITION"):
+    if os.environ.get("RECAP_RESULTS"):
+        run(browser, 390, "2026-04-03T01:00+00:00", rows, False, "results")
+        run(browser, 390, "2026-04-03T01:00+00:00", rows, False, "anonymous")
+    elif os.environ.get("PREMIUM_TRANSITION"):
         run(browser, 390, "2026-04-02T13:59:45+00:00", [], True, "transition")
     elif os.environ.get("PREMIUM_DISCOVERY"):
         run(browser, 390, "2026-04-01T22:00+00:00", [], True, "discovery")
