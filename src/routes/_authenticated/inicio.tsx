@@ -22,6 +22,8 @@ import {
   trainingCard,
 } from "@/components/training-visuals";
 import { WeeklyTestsFirstRecap } from "@/components/weekly-tests-first-recap";
+import { PremiumLink } from "@/components/premium-plan";
+import { useCommercialAccess } from "@/hooks/use-commercial-access";
 import { useActiveOpposition } from "@/hooks/use-active-opposition";
 import {
   useConceptTraining,
@@ -44,6 +46,7 @@ function InicioPage() {
   const progress = useTrainingProgress(user.id, oppositionId);
   const activity = useTrainingActivity(user.id, oppositionId);
   const training = useConceptTraining();
+  const access = useCommercialAccess();
   const today = useQuery({
     queryKey: ["today-tests-first", user.id, oppositionId],
     queryFn: async () => {
@@ -148,6 +151,16 @@ function InicioPage() {
             })
           }
         />
+      ) : access.data?.commercial_opposition && access.data.remaining === 0 ? (
+        <section className={cn(trainingCard, "space-y-3 p-5")} aria-labelledby="daily-limit">
+          <h2 id="daily-limit" className="font-bold">
+            Has usado tus 15 preguntas de hoy
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Tu cupo se renueva a medianoche (hora peninsular).
+          </p>
+          <PremiumLink />
+        </section>
       ) : recommendation && !progress.isError ? (
         <PrimaryCard
           title={

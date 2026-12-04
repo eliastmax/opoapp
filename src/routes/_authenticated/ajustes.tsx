@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
+import { PremiumPlan } from "@/components/premium-plan";
 import { ActiveOppositionContext } from "@/components/active-opposition-context";
 import { useProductTour } from "@/components/product-tour";
 import { useActiveOpposition } from "@/hooks/use-active-opposition";
@@ -75,6 +76,7 @@ function AjustesPage() {
       <header className="pt-2"><h1 className="text-2xl font-bold">Ajustes</h1></header>
       <Card className="p-4"><div className="mb-1 text-xs font-medium uppercase text-muted-foreground">Cuenta</div><div className="text-base font-medium">{profile?.nombre || "—"}</div><div className="text-sm text-muted-foreground">{profile?.email}</div></Card>
       <ActiveOppositionContext variant="settings" />
+      <PremiumPlan />
       {showOppositionSelector && <Link to="/preparacion">
         <Card className="flex items-center gap-3 p-4 transition-colors hover:bg-accent/50">
           <Target className="h-5 w-5 text-primary" />

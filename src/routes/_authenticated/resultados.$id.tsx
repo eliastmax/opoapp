@@ -29,8 +29,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { toast } from "sonner";
-import { keepActiveFailureIds } from "@/lib/active-failures";
-import { keepActiveDoubtIds } from "@/lib/active-doubts";
+import { useCommercialTraining } from "@/hooks/use-commercial-access";
 import {
   SELECTION_LABELS,
   summarizeSelection,
@@ -59,7 +58,6 @@ import {
   type TestsFirstProgressRow,
 } from "@/lib/tests-first-progress";
 import { Badge } from "@/components/ui/badge";
-import { toUserFacingError } from "@/lib/user-facing-error";
 
 export const Route = createFileRoute("/_authenticated/resultados/$id")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -110,6 +108,8 @@ function ResultadosPage() {
   const { id } = Route.useParams();
   const search = Route.useSearch();
   const navigate = useNavigate();
+  const training = useCommercialTraining();
+  const [reviewing, setReviewing] = useState(false);
   const { user } = Route.useRouteContext();
   const opposition = useActiveOpposition();
   const [tab, setTab] = useState<"fallos" | "dudas" | "todas" | null>(null);
@@ -225,150 +225,50 @@ function ResultadosPage() {
     if (a.correcta) byTopic[topicName].ok++;
   });
 
-  async function repetirFalladas() {
-    const { data: userData } = await supabase.auth.getUser();
-    const userId = userData.user!.id;
-    const historicalIds = falladas.map((f) => f.question_id);
-    if (historicalIds.length === 0) {
-      toast.error("No hay falladas");
-      return;
+  async function repetir(mode: "falladas" | "dudas") {
+    if (reviewing) return;
+    setReviewing(true);
+    try {
+      const test = await training.start({ kind: "review", test_id: id, mode });
+      await navigate({
+        to: "/test/$id",
+        params: { id: test.test_id },
+        search: { block: undefined, session: undefined },
+      });
+    } catch (error) {
+      training.showError(error);
+    } finally {
+      setReviewing(false);
     }
-
-    const { data: activeRows, error: activeError } = await supabase
-      .from("active_failed_questions")
-      .select("question_id")
-      .eq("user_id", userId)
-      .in("question_id", historicalIds);
-    if (activeError) {
-      toast.error(activeError.message);
-      return;
-    }
-
-    const qids = keepActiveFailureIds(historicalIds, activeRows ?? []);
-    if (qids.length === 0) {
-      toast.success("Estas preguntas ya están corregidas");
-      return;
-    }
-
-    const { data: newTest, error } = await supabase
-      .from("tests")
-      .insert({
-        user_id: userId,
-        tipo: "falladas",
-        learning_stage: t.learning_stage,
-        stage_free_mode: t.stage_free_mode,
-        numero_preguntas: qids.length,
-        sin_responder: qids.length,
-      })
-      .select()
-      .single();
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-    const rows = qids.map((qid, i) => ({
-      user_id: userId,
-      test_id: newTest.id,
-      question_id: qid,
-      orden: i + 1,
-    }));
-    const { error: answersError } = await supabase.from("test_answers").insert(rows);
-    if (answersError) {
-      toast.error(answersError.message);
-      return;
-    }
-    navigate({
-      to: "/test/$id",
-      params: { id: newTest.id },
-      search: { block: undefined, session: undefined },
-    });
-  }
-
-  async function repetirDudas() {
-    const { data: userData } = await supabase.auth.getUser();
-    const userId = userData.user!.id;
-    const historicalIds = dudosas.map((answer) => answer.question_id);
-    if (historicalIds.length === 0) {
-      toast.error("No hay dudas en este test");
-      return;
-    }
-
-    const { data: activeRows, error: activeError } = await supabase
-      .from("active_doubt_questions")
-      .select("question_id")
-      .eq("user_id", userId)
-      .in("question_id", historicalIds);
-    if (activeError) {
-      toast.error(activeError.message);
-      return;
-    }
-
-    const qids = keepActiveDoubtIds(historicalIds, activeRows ?? []);
-    if (qids.length === 0) {
-      toast.success("Estas dudas ya están repasadas");
-      return;
-    }
-
-    const { data: newTest, error } = await supabase
-      .from("tests")
-      .insert({
-        user_id: userId,
-        tipo: "dudas",
-        learning_stage: t.learning_stage,
-        stage_free_mode: t.stage_free_mode,
-        numero_preguntas: qids.length,
-        sin_responder: qids.length,
-      })
-      .select()
-      .single();
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-    const rows = qids.map((qid, i) => ({
-      user_id: userId,
-      test_id: newTest.id,
-      question_id: qid,
-      orden: i + 1,
-    }));
-    const { error: answersError } = await supabase.from("test_answers").insert(rows);
-    if (answersError) {
-      toast.error(answersError.message);
-      return;
-    }
-    navigate({
-      to: "/test/$id",
-      params: { id: newTest.id },
-      search: { block: undefined, session: undefined },
-    });
   }
 
   async function trainWeakPoints() {
     if (startingWeakPoints || weakConcepts.length === 0) return;
-    setStartingWeakPoints(true);
     const available = weakConcepts.filter((concept) => concept.active_primary_question_count > 0);
     if (available.length === 0) {
       toast.info("Estos conceptos no tienen capacidad PRIMARY activa para crear otro test.");
-      setStartingWeakPoints(false);
       return;
     }
-    const result = await supabase.rpc("create_tests_first_concept_test", {
-      p_concept_ids: available.map((concept) => concept.concept_id),
-      p_question_count: Math.min(
-        10,
-        available.reduce((total, concept) => total + concept.active_primary_question_count, 0),
-      ),
-    });
-    if (result.error || !result.data?.[0]) {
-      toast.error(toUserFacingError(result.error ?? new Error("No se pudo crear el test")).message);
+    setStartingWeakPoints(true);
+    try {
+      const test = await training.start({
+        kind: "concept",
+        concept_ids: available.map((concept) => concept.concept_id),
+        question_count: Math.min(
+          10,
+          available.reduce((total, concept) => total + concept.active_primary_question_count, 0),
+        ),
+      });
+      await navigate({
+        to: "/test/$id",
+        params: { id: test.test_id },
+        search: { block: undefined, session: undefined },
+      });
+    } catch (error) {
+      training.showError(error);
+    } finally {
       setStartingWeakPoints(false);
-      return;
     }
-    navigate({
-      to: "/test/$id",
-      params: { id: result.data[0].test_id },
-      search: { block: undefined, session: undefined },
-    });
   }
 
   async function copyTestReport() {
@@ -540,17 +440,32 @@ function ResultadosPage() {
 
       {falladas.length > 0 ? (
         <div className="mt-4 space-y-2">
-          <Button variant="outline" className="h-12 w-full" onClick={repetirFalladas}>
+          <Button
+            variant="outline"
+            className="h-12 w-full"
+            disabled={reviewing}
+            onClick={() => void repetir("falladas")}
+          >
             <RefreshCcw className="h-4 w-4" /> Practicar de nuevo las falladas
           </Button>
           {dudosas.length > 0 && (
-            <Button variant="outline" className="h-11 w-full" onClick={repetirDudas}>
+            <Button
+              variant="outline"
+              className="h-11 w-full"
+              disabled={reviewing}
+              onClick={() => void repetir("dudas")}
+            >
               Practicar las dudas
             </Button>
           )}
         </div>
       ) : dudosas.length > 0 ? (
-        <Button variant="outline" className="mt-4 h-12 w-full" onClick={repetirDudas}>
+        <Button
+          variant="outline"
+          className="mt-4 h-12 w-full"
+          disabled={reviewing}
+          onClick={() => void repetir("dudas")}
+        >
           <RefreshCcw className="h-4 w-4" /> Practicar de nuevo las dudas
         </Button>
       ) : null}

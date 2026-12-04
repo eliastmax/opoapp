@@ -45,8 +45,8 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { keepActiveFailureIds } from "@/lib/active-failures";
-import { keepActiveDoubtIds } from "@/lib/active-doubts";
+import { useCommercialAccess, useCommercialTraining } from "@/hooks/use-commercial-access";
+import { PremiumLink } from "@/components/premium-plan";
 import {
   LEARNING_STAGE_DESCRIPTIONS,
   LEARNING_STAGE_LABELS,
@@ -79,7 +79,7 @@ export const Route = createFileRoute("/_authenticated/crear")({
 });
 
 type Modalidad = "mezcladas" | "nuevas" | "falladas" | "dudas";
-const CANTIDADES = [5, 10, 20, 30, 50] as const;
+const CANTIDADES = [5, 10, 15, 20, 30, 50] as const;
 
 function CrearRoute() {
   const { topic, review } = Route.useSearch();
@@ -265,184 +265,66 @@ function CrearPage({
     setPendingLockedStage(stage);
   }
 
+  const training = useCommercialTraining();
+  const access = useCommercialAccess();
+  const remaining = access.data?.commercial_opposition ? access.data.remaining : null;
+
   async function iniciar() {
-    if (!canStart) return;
+    if (!canStart || starting) return;
     setStarting(true);
     try {
-      const { data: userData } = await supabase.auth.getUser();
-      const userId = userData.user!.id;
+      const common = {
+        question_count: cantidad,
+        mode: modalidad,
+        free_mode: stageFreeMode,
+      };
+      const subtopicFilter =
+        contentScope === "tema" && subtopicIds.length ? subtopicIds : undefined;
+      const created =
+        selectedStage === "mezcladas"
+          ? await training.start({
+              kind: "mixed",
+              topic_ids: selectedTopicIds,
+              subtopic_ids: subtopicFilter,
+              ...common,
+            })
+          : contentScope !== "tema"
+            ? await training.start({
+                kind: "multi",
+                topic_ids: selectedTopicIds,
+                learning_stage: selectedStage,
+                ...common,
+              })
+            : await training.start({
+                kind: modalidad === "mezcladas" ? "level" : "filtered",
+                topic_id: topicId,
+                learning_stage: selectedStage,
+                subtopic_ids: subtopicFilter,
+                ...common,
+              });
 
-      if (selectedStage === "mezcladas") {
-        const { data: mixedTest, error: mixedError } = await supabase.rpc(
-          "create_mixed_stage_test",
-          {
-            p_topic_ids: selectedTopicIds,
-            p_mode: modalidad,
-            p_question_count: cantidad,
-            p_subtopic_ids:
-              contentScope === "tema" && subtopicIds.length > 0 ? subtopicIds : undefined,
-          },
+      if (created.selected_count < cantidad) {
+        toast.info(`El test tiene ${created.selected_count} preguntas disponibles.`);
+      } else if (
+        created.covered_topic_count &&
+        created.requested_topic_count &&
+        created.covered_topic_count < created.requested_topic_count
+      ) {
+        toast.warning(
+          `El test cubre ${created.covered_topic_count} de ${created.requested_topic_count} temas seleccionados.`,
         );
-        if (mixedError) throw mixedError;
-
-        const created = mixedTest?.[0];
-        if (!created) throw new Error("No se pudo crear el test de niveles mezclados");
-        if (created.selected_count < cantidad) {
-          toast.warning(`Solo hay ${created.selected_count} preguntas disponibles`);
-        } else if (created.covered_topic_count < created.requested_topic_count) {
-          toast.warning(
-            `El test cubre ${created.covered_topic_count} de ${created.requested_topic_count} temas por falta de preguntas compatibles`,
-          );
-        } else if (created.covered_stage_count < 3) {
-          toast.warning("No había preguntas compatibles de los tres niveles para este formato");
-        }
-
-        navigate({
-          to: "/test/$id",
-          params: { id: created.test_id },
-          search: { block: undefined, session: undefined },
-        });
-        return;
+      } else if (created.covered_stage_count && created.covered_stage_count < 3) {
+        toast.warning("No había preguntas compatibles de los tres niveles para este formato");
       }
 
-      if (contentScope !== "tema") {
-        const { data: multiTest, error: multiError } = await supabase.rpc(
-          "create_multi_topic_test",
-          {
-            p_topic_ids: selectedTopicIds,
-            p_learning_stage: selectedStage,
-            p_mode: modalidad,
-            p_question_count: cantidad,
-            p_free_mode: stageFreeMode,
-          },
-        );
-        if (multiError) throw multiError;
-
-        const created = multiTest?.[0];
-        if (!created) throw new Error("No se pudo crear el test de varios temas");
-        if (created.selected_count < cantidad) {
-          toast.warning(`Solo hay ${created.selected_count} preguntas disponibles`);
-        } else if (created.covered_topic_count < created.requested_topic_count) {
-          toast.warning(
-            `El test cubre ${created.covered_topic_count} de ${created.requested_topic_count} temas por falta de preguntas compatibles`,
-          );
-        }
-        navigate({
-          to: "/test/$id",
-          params: { id: created.test_id },
-          search: { block: undefined, session: undefined },
-        });
-        return;
-      }
-
-      if (modalidad === "mezcladas") {
-        const { data: smartTest, error: smartError } = await supabase.rpc("create_level_test", {
-          p_topic_id: topicId,
-          p_learning_stage: selectedStage,
-          p_free_mode: stageFreeMode,
-          p_subtopic_ids: subtopicIds.length > 0 ? subtopicIds : undefined,
-          p_question_count: cantidad,
-        });
-        if (smartError) throw smartError;
-
-        const created = smartTest?.[0];
-        if (!created) throw new Error("No se pudo crear el test inteligente");
-        if (created.selected_count < cantidad) {
-          toast.warning(`Solo hay ${created.selected_count} preguntas disponibles`);
-        }
-
-        navigate({
-          to: "/test/$id",
-          params: { id: created.test_id },
-          search: { block: undefined, session: undefined },
-        });
-        return;
-      }
-
-      // Query pool
-      let q = supabase.from("questions").select("id").eq("activa", true).eq("topic_id", topicId);
-      q =
-        selectedStage === "aprendizaje"
-          ? q.or("nivel_pedagogico.eq.aprendizaje,nivel_pedagogico.is.null")
-          : q.eq("nivel_pedagogico", selectedStage);
-      if (subtopicIds.length > 0) q = q.in("subtopic_id", subtopicIds);
-      const { data: pool, error: e1 } = await q;
-      if (e1) throw e1;
-      let ids = (pool ?? []).map((p) => p.id);
-
-      if (modalidad === "nuevas") {
-        const { data: answered } = await supabase
-          .from("test_answers")
-          .select("question_id")
-          .not("correcta", "is", null);
-        const seen = new Set((answered ?? []).map((a) => a.question_id));
-        ids = ids.filter((id) => !seen.has(id));
-      } else if (modalidad === "falladas") {
-        let failedQuery = supabase
-          .from("active_failed_questions")
-          .select("question_id")
-          .eq("user_id", userId)
-          .eq("topic_id", topicId);
-        if (subtopicIds.length > 0) failedQuery = failedQuery.in("subtopic_id", subtopicIds);
-        const { data: activeFailures, error: activeFailuresError } = await failedQuery;
-        if (activeFailuresError) throw activeFailuresError;
-        ids = keepActiveFailureIds(ids, activeFailures ?? []);
-      } else if (modalidad === "dudas") {
-        let doubtQuery = supabase
-          .from("active_doubt_questions")
-          .select("question_id")
-          .eq("user_id", userId)
-          .eq("topic_id", topicId);
-        if (subtopicIds.length > 0) doubtQuery = doubtQuery.in("subtopic_id", subtopicIds);
-        const { data: activeDoubts, error: activeDoubtsError } = await doubtQuery;
-        if (activeDoubtsError) throw activeDoubtsError;
-        ids = keepActiveDoubtIds(ids, activeDoubts ?? []);
-      }
-
-      if (ids.length === 0) {
-        toast.error("No hay preguntas con esos filtros");
-        setStarting(false);
-        return;
-      }
-      if (ids.length < cantidad) toast.warning(`Solo hay ${ids.length} preguntas disponibles`);
-
-      // shuffle
-      for (let i = ids.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [ids[i], ids[j]] = [ids[j], ids[i]];
-      }
-      const chosen = ids.slice(0, Math.min(cantidad, ids.length));
-
-      const { data: test, error: eTest } = await supabase
-        .from("tests")
-        .insert({
-          user_id: userId,
-          tipo: modalidad,
-          learning_stage: selectedStage,
-          stage_free_mode: stageFreeMode,
-          numero_preguntas: chosen.length,
-          sin_responder: chosen.length,
-        })
-        .select()
-        .single();
-      if (eTest) throw eTest;
-
-      const answers = chosen.map((qid, i) => ({
-        user_id: userId,
-        test_id: test.id,
-        question_id: qid,
-        orden: i + 1,
-      }));
-      const { error: eAns } = await supabase.from("test_answers").insert(answers);
-      if (eAns) throw eAns;
-
-      navigate({
+      await navigate({
         to: "/test/$id",
-        params: { id: test.id },
+        params: { id: created.test_id },
         search: { block: undefined, session: undefined },
       });
-    } catch (e) {
-      toast.error((e as Error).message);
+    } catch (error) {
+      training.showError(error);
+    } finally {
       setStarting(false);
     }
   }
@@ -461,6 +343,17 @@ function CrearPage({
           <Link to="/simulacro">Configurar simulacro</Link>
         </Button>
       </header>
+
+      {remaining != null && (
+        <Card className="space-y-2 p-4">
+          <p className="text-sm">
+            {remaining > 0
+              ? `Te quedan ${remaining} de 15 preguntas hoy.`
+              : "Has usado tus 15 preguntas de hoy. El cupo se renueva a medianoche (hora peninsular)."}
+          </p>
+          {remaining === 0 && <PremiumLink />}
+        </Card>
+      )}
 
       <Card className="space-y-4 bg-card/90 p-4">
         <SectionHeading

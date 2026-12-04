@@ -84,7 +84,7 @@ describe("ELI-98 tests-first learner integration", () => {
 
   test("Results attribution and weak-point selection stay in backend contracts", () => {
     expect(resultRoute).toContain('rpc("get_my_completed_test_concepts"');
-    expect(resultRoute).toContain('rpc("create_tests_first_concept_test"');
+    expect(resultRoute).toContain('kind: "concept"');
     expect(resultRoute).toContain("Entrenar puntos débiles");
     expect(migration).toContain(
       "COALESCE(selection.selection_concept_id, primary_mapping.concept_id)",

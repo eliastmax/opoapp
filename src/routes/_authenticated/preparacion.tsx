@@ -8,7 +8,6 @@ import { Card } from "@/components/ui/card";
 import { useActiveOpposition } from "@/hooks/use-active-opposition";
 import { useAvailableOppositions } from "@/hooks/use-available-oppositions";
 import { oppositionDescription } from "@/lib/active-opposition";
-import { canEnrollInOpposition } from "@/lib/opposition-enrollment";
 import { supabase } from "@/integrations/supabase/client";
 import { toUserFacingError } from "@/lib/user-facing-error";
 
@@ -25,7 +24,7 @@ function PreparationPage() {
   async function choose(oppositionId: string) {
     if (selectingId || activeOpposition.data?.id === oppositionId) return;
     const choice = oppositions.data?.find((opposition) => opposition.id === oppositionId);
-    if (!choice || (!choice.enrolled && !canEnrollInOpposition(choice.code))) return;
+    if (!choice || (!choice.enrolled && !choice.enrollment_open)) return;
 
     setSelectingId(oppositionId);
     try {

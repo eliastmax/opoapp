@@ -1,3 +1,4 @@
+import { useCommercialTraining } from "@/hooks/use-commercial-access";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -33,6 +34,7 @@ export const Route = createFileRoute("/_authenticated/sesion")({ component: Sess
 
 function SessionPage() {
   const navigate = useNavigate();
+  const training = useCommercialTraining();
   const qc = useQueryClient();
   const [working, setWorking] = useState<string | null>(null);
   const today = localDate();
@@ -94,21 +96,22 @@ function SessionPage() {
           return;
         }
       }
-      const check = await supabase.rpc("create_v4_concept_check", {
-        p_concept_id: block.conceptId!,
-        p_mode: block.kind,
-        p_question_count: block.targetQuestions,
-      });
-      if (check.error) throw check.error;
-      const created = check.data?.[0];
-      if (!created) throw new Error("No se pudo preparar la comprobación");
+      const created = await training.start(
+        {
+          kind: "v4",
+          concept_id: block.conceptId!,
+          mode: block.kind,
+          question_count: block.targetQuestions,
+        },
+        block.id,
+      );
       navigate({
         to: "/test/$id",
         params: { id: created.test_id },
         search: { block: block.id, session: data!.session!.id },
       });
     } catch (caught) {
-      toast.error((caught as Error).message);
+      training.showError(caught);
       setWorking(null);
       void refetch();
     }

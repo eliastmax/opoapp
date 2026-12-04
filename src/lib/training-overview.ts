@@ -26,10 +26,12 @@ export function priorityKnowledge(rows: TestsFirstProgressRow[]) {
     .filter(hasLearnerAttention)
     .sort(
       (a, b) =>
-        Number(b.learner_state === "needs_reinforcement") -
-          Number(a.learner_state === "needs_reinforcement") ||
-        b.doubt_answers - a.doubt_answers ||
-        (a.safe_accuracy ?? Infinity) - (b.safe_accuracy ?? Infinity) ||
+        (a.priority_rank != null && b.priority_rank != null
+          ? a.priority_rank - b.priority_rank
+          : Number(b.learner_state === "needs_reinforcement") -
+              Number(a.learner_state === "needs_reinforcement") ||
+            (b.doubt_answers ?? 0) - (a.doubt_answers ?? 0) ||
+            (a.safe_accuracy ?? Infinity) - (b.safe_accuracy ?? Infinity)) ||
         a.concept_title.localeCompare(b.concept_title, "es"),
     );
 }

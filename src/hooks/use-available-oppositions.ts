@@ -11,7 +11,7 @@ export function useAvailableOppositions() {
       const [catalog, memberships] = await Promise.all([
         supabase
           .from("oppositions")
-          .select("id, code, name, description")
+          .select("id, code, name, description, enrollment_open")
           .eq("published", true)
           .order("name"),
         supabase.from("user_oppositions").select("opposition_id").eq("user_id", user.id),
