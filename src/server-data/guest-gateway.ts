@@ -207,8 +207,11 @@ function formatHistory(input: unknown) {
             .map((x) => text(x.knowledge, 500))
             .filter(Boolean)
         : [];
+      const topic = data(item.topic);
+      const topicId = text(topic.id, 36);
       return {
-        topic: text(data(item.topic).name, 240),
+        topic: text(topic.name, 240),
+        ...(uuid.test(topicId) ? { topicId } : {}),
         score: item.score,
         total: 10,
         reinforce: [...new Set(knowledge)],

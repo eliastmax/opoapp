@@ -65,5 +65,9 @@ describe("Commercial training metrics", () => {
     expect(data.correct).toBe(24);
     expect(data.accuracy).toBe(80);
     expect(trainingActivity([], now).accuracy).toBeNull();
+    expect(trainingActivity([], now).hasCompletedTraining).toBe(false);
+    const old = trainingActivity([tests.at(-1)!], now);
+    expect(old.tests).toBe(0);
+    expect(old.hasCompletedTraining).toBe(true);
   });
 });

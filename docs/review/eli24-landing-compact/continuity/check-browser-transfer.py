@@ -80,7 +80,11 @@ with sync_playwright() as pw:
   page.wait_for_url("**/inicio")
   expect(page.get_by_role("heading",name="No empezamos de cero.")).to_be_visible(timeout=12000)
   expect(page.get_by_text("Tu evaluación está guardada.",exact=False)).to_be_visible()
-  expect(page.get_by_role("link",name="Empezar mi entrenamiento")).to_be_visible()
+  starter=page.get_by_role("link",name="Empezar mi entrenamiento")
+  expect(starter).to_be_visible()
+  expect(starter).to_have_attribute("href",f"/crear?topic={os.environ['ELI24_SYNTHETIC_TOPIC']}")
+  expect(page.get_by_text("Es evidencia inicial, no una medida del dominio del tema.")).to_be_visible()
+  expect(page.get_by_role("heading",name="Tu dominio del temario")).to_have_count(0)
   expect(page.get_by_text("10 preguntas · 7 aciertos",exact=False)).to_be_visible()
   if proof: page.get_by_role("region",name="Evaluación inicial").screenshot(path=proof/"OpoNexus-evaluacion-transferida-Prueba.png")
   assert any(c["name"]=="__Host-oponexus-evaluation" for c in ctx.cookies())
@@ -100,6 +104,26 @@ with sync_playwright() as pw:
   expect(page.get_by_role("region",name="Evaluación inicial").get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
   page.reload()
   expect(page.get_by_role("region",name="Evaluación inicial").get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
+  if os.environ.get("ELI24_CHECK_STARTER")=="1":
+    from datetime import datetime, timezone, timedelta
+    def tests_after(route):
+      if "completado=eq.true" in route.request.url:
+        completed_at=(datetime.now(timezone.utc)-timedelta(minutes=1)).isoformat()
+        route.fulfill(json=[dict(id="60000000-0000-4000-8000-000000000001",
+                                 aciertos=3,fallos=2,fecha_finalizacion=completed_at)])
+      else: route.continue_()
+    ctx.route(origin+"/rest/v1/tests?**",tests_after)
+    ctx.route(origin+"/rest/v1/rpc/get_my_tests_first_concept_progress",lambda route: route.fulfill(
+      json=[dict(concept_id="60000000-0000-4000-8000-000000000002",topic_number=2,
+                 concept_title="Conocimiento autenticado de prueba",learner_state="needs_reinforcement",
+                 active_primary_question_count=7,distinct_test_questions=2,attention_required=False,
+                 doubt_answers=0,safe_accuracy=50)]))
+    page.goto(origin+"/inicio")
+    expect(page.get_by_role("heading",name="Vamos a por lo que se te resiste.")).to_be_visible()
+    expect(page.get_by_role("link",name="Empezar mi entrenamiento")).to_have_count(0)
+    expect(page.get_by_role("button",name="Iniciar entrenamiento")).to_be_visible()
+    expect(page.get_by_role("region",name="Evaluación inicial").get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
+    print("PASS: initial topic suggestion from observed mistakes, and normal recommendation after simulated authenticated activity.")
   if recording:
     evidence_pause()
     tape.send("Page.stopScreencast")

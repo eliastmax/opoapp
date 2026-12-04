@@ -89,6 +89,7 @@ export function trainingActivity(tests: CompletedTraining[], now: Date) {
     days,
     streak,
     gapDate: activityDate(date),
+    hasCompletedTraining: byDate.size > 0,
     tests: week.length,
     answered,
     correct,

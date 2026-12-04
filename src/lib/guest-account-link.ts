@@ -1,4 +1,4 @@
-type History = { topic: string; score: number; total: number; reinforce: string[] };
+type History = { topic: string; topicId?: string; score: number; total: number; reinforce: string[] };
 const endpoint = "/api/guest-assessment";
 const pending = "oponexus:pending-guest-transfer";
 

@@ -123,7 +123,13 @@ function InicioPage() {
         </p>
       </header>
 
-      {opposition.data?.code === "auxiliar-administrativo-sms" && <GuestEvaluationHistory userId={user.id} welcome />}
+      {opposition.data?.code === "auxiliar-administrativo-sms" && (
+        <GuestEvaluationHistory
+          userId={user.id}
+          welcome
+          suggestStarter={!error && !loading && !unfinished && activity.data?.hasCompletedTraining === false && !activity.isError}
+        />
+      )}
       {error ? (
         <TrainingError
           message="Hoy no se ha podido cargar."

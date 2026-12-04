@@ -19,13 +19,17 @@ export function useGuestEvaluationHistory(userId: string | null) {
 export function GuestEvaluationHistory({
   userId,
   welcome = false,
+  suggestStarter = false,
 }: {
   userId: string;
   welcome?: boolean;
+  suggestStarter?: boolean;
 }) {
   const evaluation = useGuestEvaluationHistory(userId);
   const rows = evaluation.data ?? [];
   if (!rows.length) return null;
+  const latest = rows[0];
+  const starterTopic = suggestStarter && latest.reinforce.length > 0 ? latest.topicId : undefined;
   return (
     <section
       className="space-y-3 rounded-2xl border border-primary/20 bg-card p-4"
@@ -50,10 +54,14 @@ export function GuestEvaluationHistory({
       <p className="text-xs text-muted-foreground">
         Es evidencia inicial, no una medida del dominio del tema.
       </p>
-      {welcome && (
+      {welcome && starterTopic && (
+        <p className="text-sm">Puedes empezar por otro test de este tema y elegir qué practicar.</p>
+      )}
+      {welcome && suggestStarter && (
         <Link
           className="inline-flex min-h-11 items-center font-semibold text-primary underline"
           to="/crear"
+          search={starterTopic ? { topic: starterTopic } : {}}
         >
           Empezar mi entrenamiento
         </Link>

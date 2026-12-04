@@ -53,3 +53,9 @@ Con la misma compilación habilitada para el ensayo de continuidad, ejecuta `gue
 ## Combinación de portada comercial y evaluación
 
 `bash docs/review/eli24-landing-compact/continuity/run-landing-integration.sh` (con las variables locales de Chromium y PostgreSQL anteriores) compila una única versión de Netlify con evaluación y oferta informativa visibles, sin cupo nuevo, activación Premium ni contratación. Chromium 390 px comprueba que la oferta solo aparece en la portada, que entrar al entrenamiento no arrastra publicidad y que salir y volver conserva la primera pregunta. Sin temas habilitados, la oferta sigue siendo informativa y la alternativa de la evaluación lleva al alta normal. El ensayo no usa alojamiento externo ni datos reales; no es una vista privada alojada ni el ensayo final de lanzamiento.
+
+## Primer entrenamiento recomendado en Hoy
+
+La evaluación guardada orienta el siguiente paso sin entrar en el motor ni en sus métricas. Si hay fallos observados y aún no consta un entrenamiento autenticado completado, se ofrece abrir Crear con el tema comprobado, siempre editable. No se asignan preguntas automáticamente, no se usan los fallos de invitado para la cola de repaso y un 10/10 no se presenta como dominio. Con actividad autenticada completada, desaparece la sugerencia inicial y prevalece la recomendación normal; el resultado de invitado sigue visible una sola vez. Un test abierto conserva su acción de continuar.
+
+Tras compilar para el ensayo de continuidad, definir `ELI24_CHECK_STARTER=1` al ejecutar `guest-transfer-db.mjs`: la transferencia usa el servidor compilado y la base aislada; la evidencia posterior de actividad y progreso autenticados se simula en el navegador para comprobar el cambio de recomendación, no es otro ensayo de corrección ni de cálculo del motor. El cambio no toca V6.
