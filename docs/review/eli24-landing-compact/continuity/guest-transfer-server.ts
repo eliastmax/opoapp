@@ -5,7 +5,6 @@ import { fileURLToPath,pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { createHmac,randomBytes } from "node:crypto";
-import { guestResponse } from "../../../../src/server-data/guest-gateway.ts";
 
 const origin="https://127.0.0.1:17943";
 const distPath=fileURLToPath(new URL("../../../../dist/",import.meta.url));
@@ -16,22 +15,52 @@ const opp="00000000-0000-4000-8000-000000000001";
 const demoEmail="guest-browser-test@example.invalid";
 
 export async function runBrowserFixture({cluster,owner,topic,keyPath,certPath}:any) {
-  const handler=(await import(pathToFileURL(resolve(rootPath,".netlify/functions-internal/server/server.mjs")).href)).default;
   const service=cluster.getPgClient();
   await service.connect(); await service.query("SET ROLE service_role");
   const key=randomBytes(32);
   let browserUser:Record<string,unknown>|null=null;
   let accessToken="";
   let claimCount=0;
-  const config={
-    origin, identityKey:randomBytes(32).toString("hex"),
-    async call(op:string,hash:string,body:object) {
-      return (await service.query("select public.eli24_guest($1,$2,$3) as data",[op,hash,body])).rows[0].data;
-    },
-    async verifiedUser(token:string) {
-      return token && token===accessToken && browserUser?.email_confirmed_at ? {id:uid,email:demoEmail}:null;
-    },
+  // These values exist only in the isolated test process. No DNS or hosted service is used.
+  const backend = "https://aaaaaaaaaaaaaaaaaaaa.supabase.co";
+  const secretKey = "sb_secret_review_fixture_only";
+  const publicKey = "sb_publishable_isolated_fixture";
+  const before = globalThis.fetch;
+  Object.assign(process.env, {
+    OPONEXUS_GUEST_EVAL:"enabled", OPONEXUS_GUEST_ORIGIN:origin,
+    SUPABASE_URL:backend, OPONEXUS_GUEST_SUPABASE_KEY:secretKey,
+    SUPABASE_PUBLISHABLE_KEY:publicKey, OPONEXUS_GUEST_IDENTITY_KEY:randomBytes(32).toString("hex"),
+  });
+  let backendCalls=0, verifiedCalls=0;
+  globalThis.fetch = async (input, init) => {
+    const req=new Request(input,init);
+    const url=new URL(req.url);
+    assert.equal(url.origin,backend,"No outbound requests: fixture intercepts one origin only");
+    if (url.pathname==="/rest/v1/rpc/eli24_guest" && req.method==="POST") {
+      assert.equal(req.headers.get("apikey"),secretKey);
+      const body=await req.json();
+      backendCalls++;
+      return Response.json((await service.query("select public.eli24_guest($1,$2,$3) as data",
+        [body.p_op,body.p_secret_hash,body.p_body])).rows[0].data);
+    }
+    if (url.pathname==="/auth/v1/user" && req.method==="GET") {
+      assert.equal(req.headers.get("apikey"),publicKey);
+      verifiedCalls++;
+      if (accessToken && req.headers.get("authorization")==="Bearer "+accessToken && browserUser?.email_confirmed_at)
+        return Response.json(browserUser);
+      return Response.json({}, {status:401});
+    }
+    throw Error("Unexpected backend request");
   };
+  const entry=(await import(pathToFileURL(resolve(rootPath,".netlify/functions-internal/server/server.mjs")).href)).default;
+  const handler=typeof entry==="function" ? entry : entry.fetch.bind(entry);
+  const guestRequest=new Request(origin+"/api/guest-assessment");
+  process.env.OPONEXUS_GUEST_EVAL="disabled";
+  const disabled=await handler(guestRequest,{});
+  assert.equal(disabled.status,503);
+  assert.equal((await disabled.json()).available,false);
+  assert.equal(backendCalls,0);
+  process.env.OPONEXUS_GUEST_EVAL="enabled";
   const server=https.createServer({key:await readFile(keyPath),cert:await readFile(certPath)},async(req,res)=>{
     const target=new URL(req.url??"/",origin);
     function json(body:unknown,status=200) {res.writeHead(status,{"content-type":"application/json","cache-control":"no-store"});res.end(JSON.stringify(body));}
@@ -45,7 +74,7 @@ export async function runBrowserFixture({cluster,owner,topic,keyPath,certPath}:a
         const headers=new Headers();
         for(const [name,value] of Object.entries(req.headers)) if(typeof value==="string") headers.set(name,value);
         const body=req.method==="POST"?JSON.stringify(await read()):undefined;
-        const reply=await guestResponse(new Request(target,{method:req.method,headers,body}),config);
+        const reply=await handler(new Request(target,{method:req.method,headers,body}),{});
         const verb=body?JSON.parse(body).action:"read";
         if (["bind","claim","history"].includes(verb)) {
           const info=await reply.clone().json() as {status?:string,evaluations?:unknown[]};
@@ -102,11 +131,13 @@ export async function runBrowserFixture({cluster,owner,topic,keyPath,certPath}:a
     const child=spawn("python",[script],{stdio:"inherit",env:{...process.env,ELI24_SYNTHETIC_TOPIC:topic}});
     await new Promise<void>((ok,fail)=>child.on("exit",code=>code===0?ok():fail(Error("Browser fixture failed"))).on("error",fail));
     assert.equal(claimCount,2);
+    assert.ok(backendCalls > 20);
+    assert.ok(verifiedCalls >= 2);
     const entries=(await owner.query("SELECT user_id, summary FROM eli24_guest_private.history")).rows;
     assert.equal(entries.length,1);
     assert.equal(entries[0].user_id,uid);
     assert.equal(entries[0].summary.score,7);
     assert.equal(entries[0].summary.total,10);
     console.log("PASS: one and only one real database history row linked by the integrated browser flow.");
-  } finally {server.closeAllConnections(); await new Promise<void>(ok=>server.close(()=>ok())); await service.end();}
+  } finally {globalThis.fetch=before; server.closeAllConnections(); await new Promise<void>(ok=>server.close(()=>ok())); await service.end();}
 }

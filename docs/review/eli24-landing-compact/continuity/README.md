@@ -29,3 +29,9 @@ El formulario reutiliza la marca de la portada y muestra la continuidad solo en 
 ## Separación de datos de dos cuentas
 
 Ejecutar el mismo script de PostgreSQL con `--account-isolation` (sin compilar ni abrir el navegador). Monta en PostgreSQL desechable las políticas SQL del repositorio para el historial de tests y la personalización, más el contrato de evaluación de revisión. Cada cuenta ficticia del mismo catálogo obtiene solo sus propios datos, y el guardado de una valoración no altera la de la otra. Se comprueba que las cuentas no tienen acceso directo al almacenamiento privado de evaluaciones y que el servicio de revisión devuelve solo el historial del titular autenticado. No acredita configuración de producción ni cambia permisos de despliegue.
+
+## Comprobación integrada del servidor de Netlify
+
+El ensayo del navegador usa el servidor generado para Netlify de la misma compilación que la interfaz; no sustituye la ruta de evaluación por una llamada directa al módulo. Un transporte de prueba intercepta exclusivamente el origen sintético del backend en el proceso Node: el RPC se ejecuta en PostgreSQL desechable y Auth sigue simulado. No se resuelve ese origen por DNS ni se accede a servicios externos. La configuración de prueba tiene forma válida para el servidor real sin cambiar sus controles: con la evaluación apagada se recibe 503 y no hay llamadas al backend; con ella activa se verifica el camino normal desde la portada hasta Hoy e Historial. La pérdida de respuesta de la primera transferencia continúa simulándose después de que se guarda en la base.
+
+Esta integración acredita compilación, servidor y esquema de revisión juntos. No demuestra que exista un backend de revisión alojado ni convierte el SQL de ensayo en migración. Free 20, la prueba Premium y documentos legales permanecen apagados en este ensayo; no es la vista privada final.
