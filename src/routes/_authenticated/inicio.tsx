@@ -32,6 +32,7 @@ import {
   useTrainingTopics,
 } from "@/hooks/use-training-overview";
 import { supabase } from "@/integrations/supabase/client";
+import { personalizationReviewEnabled } from "@/lib/personalization-review";
 import { displayName } from "@/lib/user-greeting";
 import { coverage, recommendKnowledge } from "@/lib/training-overview";
 import { cn } from "@/lib/utils";
@@ -190,6 +191,15 @@ function InicioPage() {
 
       {oppositionId && !error && (
         <>
+          {personalizationReviewEnabled && user.email_confirmed_at && !user.is_anonymous &&
+            opposition.data?.code === "auxiliar-administrativo-sms" && (
+              <aside className="rounded-xl border bg-card px-4 py-3 text-sm">
+                <Link to="/personalizacion" className="font-semibold text-primary underline-offset-2 hover:underline">
+                  Personalización máxima
+                </Link>
+                <p className="text-xs text-muted-foreground">Opcional. Cuéntanos cómo llevas cada tema cuando quieras.</p>
+              </aside>
+            )}
           <PendingReviews userId={user.id} oppositionId={oppositionId} />
           {progress.isError ? (
             <TrainingError

@@ -20,6 +20,7 @@ import { Route as AuthenticatedResumenPremiumRouteImport } from './routes/_authe
 import { Route as AuthenticatedProgresoRouteImport } from './routes/_authenticated/progreso'
 import { Route as AuthenticatedPreparacionRouteImport } from './routes/_authenticated/preparacion'
 import { Route as AuthenticatedPreguntasRouteImport } from './routes/_authenticated/preguntas'
+import { Route as AuthenticatedPersonalizacionRouteImport } from './routes/_authenticated/personalizacion'
 import { Route as AuthenticatedInicioRouteImport } from './routes/_authenticated/inicio'
 import { Route as AuthenticatedImportarRouteImport } from './routes/_authenticated/importar'
 import { Route as AuthenticatedHistorialRouteImport } from './routes/_authenticated/historial'
@@ -87,6 +88,12 @@ const AuthenticatedPreguntasRoute = AuthenticatedPreguntasRouteImport.update({
   path: '/preguntas',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPersonalizacionRoute =
+  AuthenticatedPersonalizacionRouteImport.update({
+    id: '/personalizacion',
+    path: '/personalizacion',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedInicioRoute = AuthenticatedInicioRouteImport.update({
   id: '/inicio',
   path: '/inicio',
@@ -151,6 +158,7 @@ export interface FileRoutesByFullPath {
   '/historial': typeof AuthenticatedHistorialRoute
   '/importar': typeof AuthenticatedImportarRoute
   '/inicio': typeof AuthenticatedInicioRoute
+  '/personalizacion': typeof AuthenticatedPersonalizacionRoute
   '/preguntas': typeof AuthenticatedPreguntasRoute
   '/preparacion': typeof AuthenticatedPreparacionRoute
   '/progreso': typeof AuthenticatedProgresoRoute
@@ -173,6 +181,7 @@ export interface FileRoutesByTo {
   '/historial': typeof AuthenticatedHistorialRoute
   '/importar': typeof AuthenticatedImportarRoute
   '/inicio': typeof AuthenticatedInicioRoute
+  '/personalizacion': typeof AuthenticatedPersonalizacionRoute
   '/preguntas': typeof AuthenticatedPreguntasRoute
   '/preparacion': typeof AuthenticatedPreparacionRoute
   '/progreso': typeof AuthenticatedProgresoRoute
@@ -197,6 +206,7 @@ export interface FileRoutesById {
   '/_authenticated/historial': typeof AuthenticatedHistorialRoute
   '/_authenticated/importar': typeof AuthenticatedImportarRoute
   '/_authenticated/inicio': typeof AuthenticatedInicioRoute
+  '/_authenticated/personalizacion': typeof AuthenticatedPersonalizacionRoute
   '/_authenticated/preguntas': typeof AuthenticatedPreguntasRoute
   '/_authenticated/preparacion': typeof AuthenticatedPreparacionRoute
   '/_authenticated/progreso': typeof AuthenticatedProgresoRoute
@@ -221,6 +231,7 @@ export interface FileRouteTypes {
     | '/historial'
     | '/importar'
     | '/inicio'
+    | '/personalizacion'
     | '/preguntas'
     | '/preparacion'
     | '/progreso'
@@ -243,6 +254,7 @@ export interface FileRouteTypes {
     | '/historial'
     | '/importar'
     | '/inicio'
+    | '/personalizacion'
     | '/preguntas'
     | '/preparacion'
     | '/progreso'
@@ -266,6 +278,7 @@ export interface FileRouteTypes {
     | '/_authenticated/historial'
     | '/_authenticated/importar'
     | '/_authenticated/inicio'
+    | '/_authenticated/personalizacion'
     | '/_authenticated/preguntas'
     | '/_authenticated/preparacion'
     | '/_authenticated/progreso'
@@ -366,6 +379,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPreguntasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/personalizacion': {
+      id: '/_authenticated/personalizacion'
+      path: '/personalizacion'
+      fullPath: '/personalizacion'
+      preLoaderRoute: typeof AuthenticatedPersonalizacionRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/inicio': {
       id: '/_authenticated/inicio'
       path: '/inicio'
@@ -446,6 +466,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedHistorialRoute: typeof AuthenticatedHistorialRoute
   AuthenticatedImportarRoute: typeof AuthenticatedImportarRoute
   AuthenticatedInicioRoute: typeof AuthenticatedInicioRoute
+  AuthenticatedPersonalizacionRoute: typeof AuthenticatedPersonalizacionRoute
   AuthenticatedPreguntasRoute: typeof AuthenticatedPreguntasRoute
   AuthenticatedPreparacionRoute: typeof AuthenticatedPreparacionRoute
   AuthenticatedProgresoRoute: typeof AuthenticatedProgresoRoute
@@ -465,6 +486,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedHistorialRoute: AuthenticatedHistorialRoute,
   AuthenticatedImportarRoute: AuthenticatedImportarRoute,
   AuthenticatedInicioRoute: AuthenticatedInicioRoute,
+  AuthenticatedPersonalizacionRoute: AuthenticatedPersonalizacionRoute,
   AuthenticatedPreguntasRoute: AuthenticatedPreguntasRoute,
   AuthenticatedPreparacionRoute: AuthenticatedPreparacionRoute,
   AuthenticatedProgresoRoute: AuthenticatedProgresoRoute,

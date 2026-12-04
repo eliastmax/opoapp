@@ -37,13 +37,15 @@ export const preparationProfileQueryKey = (oppositionId: string) => [
   oppositionId,
 ];
 
-export function usePreparationProfile(oppositionId?: string) {
+export function usePreparationProfile(oppositionId?: string, expectedUserId?: string) {
   return useQuery({
-    queryKey: preparationProfileQueryKey(oppositionId ?? "none"),
+    queryKey: [...preparationProfileQueryKey(oppositionId ?? "none"), expectedUserId ?? null],
     enabled: Boolean(oppositionId),
     queryFn: async (): Promise<StoredPreparationProfile | null> => {
       const { data: userData, error: userError } = await supabase.auth.getUser();
-      if (userError || !userData.user) throw userError ?? new Error("Sesión no válida");
+      if (userError || !userData.user || (expectedUserId && userData.user.id !== expectedUserId)) {
+        throw userError ?? new Error("Sesión no válida");
+      }
 
       const { data: profile, error: profileError } = await supabase
         .from("preparation_profiles")

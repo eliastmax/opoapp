@@ -1,0 +1,11 @@
+# ELI-24 · Personalización máxima (rama de revisión)
+
+Recuperación adaptada de la pantalla dedicada y mapa compacto conservados en el parche de refinamiento final. Entrada voluntaria y secundaria desde Hoy, solo para Auxiliar SMS, sin puerta Premium. Conserva el contrato `preparation_profiles` / `topic_self_assessments` / `save_preparation_profile`; no instala tablas, no escribe resultados de tests y no altera el inicio de la prueba.
+
+Al pulsar una valoración se guarda únicamente ese tema, conservando el resto del perfil y las valoraciones previas. Antes se confirma la oposición activa y se lee el perfil actual. El 0 cuenta como una valoración propia; saltar un tema no escribe nada. El 100 anterior se muestra en su opción equivalente sin reescribirlo. El mapa y el contador son declarados por la persona y nunca equivalen al dominio medido. Se muestra el error sin avanzar ni afirmar que se guardó; se puede reintentar o salir. No se inventan días de práctica, tamaño de sesión ni fecha. No se completa automáticamente un perfil que requiere esos datos ni se promete un cambio inmediato en las recomendaciones. La invitación tras un primer entrenamiento y la integración del motor quedan fuera de este bloque.
+
+## Comprobar en aislamiento
+
+`bun test src/lib/__tests__/personalization-review.test.ts src/lib/__tests__/eli99-tests-first-shell.test.ts`; TypeScript y compilación local siguiendo el [ensayo Premium](../eli25-premium-recap/README.md). Dejar sus tres indicadores comerciales apagados y usar `VITE_OPONEXUS_PERSONALIZATION_REVIEW=enabled` solo en la copia de prueba.
+
+Arrancar el servidor local de revisión (puerto 17895) y ejecutar `python docs/review/eli24-personalization/check-mobile.py` con Python Playwright y Chromium disponibles. Con `PERSONALIZATION_SHOT` se guarda una captura local. Repetir con el indicador apagado y `PERSONALIZATION_OFF=1` para comprobar que no se ofrece la pantalla ni se consulta el perfil de preparación. El navegador intercepta la API y bloquea la red externa. El ensayo no acredita permisos de un Supabase real ni sustituye la aceptación integral.
