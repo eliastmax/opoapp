@@ -14,7 +14,7 @@ const uid="93000000-0000-4000-8000-000000000001";
 const opp="00000000-0000-4000-8000-000000000001";
 const demoEmail="guest-browser-test@example.invalid";
 
-export async function runBrowserFixture({cluster,owner,topic,keyPath,certPath}:any) {
+export async function runBrowserFixture({cluster,owner,topic,keyPath,certPath,selectorOnly=false}:any) {
   const service=cluster.getPgClient();
   await service.connect(); await service.query("SET ROLE service_role");
   const key=randomBytes(32);
@@ -127,9 +127,21 @@ export async function runBrowserFixture({cluster,owner,topic,keyPath,certPath}:a
   });
   await new Promise<void>((ok,fail)=>server.once("error",fail).listen(17943,"127.0.0.1",ok));
   try {
-    const script=fileURLToPath(new URL("./check-browser-transfer.py",import.meta.url));
-    const child=spawn("python",[script],{stdio:"inherit",env:{...process.env,ELI24_SYNTHETIC_TOPIC:topic}});
-    await new Promise<void>((ok,fail)=>child.on("exit",code=>code===0?ok():fail(Error("Browser fixture failed"))).on("error",fail));
+    async function runBrowser(name:string,empty=false) {
+      const script=fileURLToPath(new URL(name,import.meta.url));
+      const child=spawn("python",[script],{stdio:"inherit",env:{...process.env,
+        ELI24_SYNTHETIC_TOPIC:topic, ELI24_SELECTOR_EMPTY:empty?"1":"0"}});
+      await new Promise<void>((ok,fail)=>child.on("exit",code=>code===0?ok():fail(Error("Browser fixture failed"))).on("error",fail));
+    }
+    if (selectorOnly) {
+      await runBrowser("./check-browser-availability.py");
+      await owner.query("UPDATE catalog_maintenance_private.auxiliar_v6_release SET reverted_at=now()");
+      await runBrowser("./check-browser-availability.py",true);
+      assert.equal(claimCount,0);
+      assert.equal(verifiedCalls,0);
+      return;
+    }
+    await runBrowser("./check-browser-transfer.py");
     assert.equal(claimCount,2);
     assert.ok(backendCalls > 20);
     assert.ok(verifiedCalls >= 2);

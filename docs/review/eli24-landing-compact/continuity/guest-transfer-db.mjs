@@ -105,11 +105,18 @@ try {
     const keyPath = join(tmp, "loopback-key.pem"), certPath = join(tmp, "loopback-cert.pem");
     execFileSync("openssl", ["req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", keyPath,
       "-out", certPath, "-days", "1", "-subj", "/CN=127.0.0.1"], {stdio: "ignore"});
-    await fixture.runBrowserFixture({cluster,owner,topic,keyPath,certPath});
+    const selectorOnly=process.argv.includes("--selector-browser");
+    if (selectorOnly) {
+      for(let i=0;i<9;i++) await addQuestion(fallback,i+1,"medio",20+i);
+      await addQuestion(fallback,10,"medio",29,"unversioned");
+    }
+    await fixture.runBrowserFixture({cluster,owner,topic,keyPath,certPath,selectorOnly});
     for (const table of ["public.tests","public.test_answers","public.premium_trial"]) {
       assert.equal((await owner.query("SELECT count(*)::int AS c FROM "+table)).rows[0].c,0);
     }
-    console.log("PASS PostgreSQL: la transferencia no creó un test autenticado ni activó Premium.");
+    console.log(selectorOnly
+      ? "PASS PostgreSQL: el selector no creó tests autenticados ni activó Premium."
+      : "PASS PostgreSQL: la transferencia no creó un test autenticado ni activó Premium.");
   }
 } finally {
   if(owner) await owner.end();
