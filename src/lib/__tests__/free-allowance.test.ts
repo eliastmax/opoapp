@@ -1,6 +1,6 @@
 // @ts-expect-error bun:test provided by the Bun runtime
 import {describe, expect, it} from "bun:test";
-import {parseFreeQuota, quotaWarning, rejectionStillApplies} from "../free-allowance";
+import {parseFreeQuota, quotaCurrentThroughTrialExpiry, quotaWarning, rejectionStillApplies} from "../free-allowance";
 
 const reset = "2026-12-05T23:00:00Z";
 const row = (remaining: unknown) => [{remaining, resets_at: reset}];
@@ -28,4 +28,16 @@ describe("Free 20 selector", () => {
     expect(rejectionStillApplies(rejection,"test A",{remaining:20,resetsAt:"2026-12-06T23:00:00Z"})).toBe(false);
     expect(rejectionStillApplies(rejection,"test A",parseFreeQuota(row(null)))).toBe(false);
   });
+});
+
+it("does not display cached unlimited access after a known trial boundary", () => {
+  const expiry = "2026-04-02T14:00:00.000Z";
+  const boundary = Date.parse(expiry);
+  const unlimited = parseFreeQuota(row(null));
+  const free = parseFreeQuota(row(8));
+  expect(quotaCurrentThroughTrialExpiry(unlimited, boundary - 1, expiry, boundary - 1)).toBe(true);
+  expect(quotaCurrentThroughTrialExpiry(unlimited, boundary - 1, expiry, boundary)).toBe(false);
+  expect(quotaCurrentThroughTrialExpiry(unlimited, boundary, expiry, boundary)).toBe(true);
+  expect(quotaCurrentThroughTrialExpiry(free, boundary, expiry, boundary + 1)).toBe(true);
+  expect(quotaCurrentThroughTrialExpiry(undefined, undefined, expiry, boundary)).toBe(false);
 });

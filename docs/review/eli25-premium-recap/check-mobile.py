@@ -40,6 +40,7 @@ def row(n, end, correct, wrong, kind="nuevas"):
 def run(browser, width, now, rows, active, scenario):
     checks = []
     forbidden = []
+    transitioned = False
     context = browser.new_context(viewport={"width": width, "height": 844},
                                   is_mobile=True, has_touch=True, reduced_motion="no-preference" if scenario == "partial" else "reduce")
     context.add_init_script(
@@ -76,7 +77,8 @@ def run(browser, width, now, rows, active, scenario):
         if path == "product_tour_states":
             return respond([dict(user_id=uid, completed_at="2026-01-01", completion_kind="completed")])
         if path == "eli25_get_free_quota":
-            return respond([dict(remaining=None if active else 8, resets_at="2026-04-04T22:00:00Z")])
+            checks.append("quota")
+            return respond([dict(remaining=None if active and not transitioned else 8, resets_at="2026-04-04T22:00:00Z")])
         if path == "eli25_trial_simulation_analysis":
             checks.append("analysis")
             return respond([dict(topic_number=1, answered=10, mistakes=3)])
@@ -96,7 +98,33 @@ def run(browser, width, now, rows, active, scenario):
 
     context.route("**/*", route)
     page = context.new_page()
-    page.clock.set_fixed_time(datetime.fromisoformat(now))
+    if scenario == "transition":
+        page.clock.install(time=datetime.fromisoformat(now))
+    else:
+        page.clock.set_fixed_time(datetime.fromisoformat(now))
+    if scenario == "transition":
+        with page.expect_response(
+            lambda response: response.url.endswith("eli25_get_premium_trial") and
+            response.request.method == "POST", timeout=12000
+        ):
+            page.goto(origin + "/crear?review=dudas")
+        mode = page.get_by_role("combobox")
+        expect(mode).to_be_visible(timeout=12000)
+        mode.click()
+        page.get_by_role("option", name="Nunca realizadas", exact=True).click()
+        gold = page.get_by_role("button", name="30 preguntas · Sin límite con Premium", exact=True)
+        expect(gold).to_be_visible(timeout=12000)
+        assert checks.count("quota") == 1
+        transitioned = True
+        page.clock.fast_forward(20_000)
+        expect(page.get_by_text("Te quedan 8 preguntas nuevas hoy.", exact=True)).to_be_visible()
+        expect(gold).to_have_count(0)
+        expect(page.get_by_role("button", name="30 preguntas · Puede superar el cupo Free", exact=True)).to_be_visible()
+        assert checks.count("quota") == 2, checks
+        assert not [item for item in forbidden if not item.startswith("https://fonts.")], forbidden
+        context.close()
+        print(f"PASS {scenario} ({width}px)")
+        return
     if scenario == "discovery":
         page.goto(origin + "/crear?review=dudas")
         hint = page.get_by_text("El dorado marca una ventaja", exact=False)
@@ -191,7 +219,9 @@ with sync_playwright() as pw:
     rows = [row(1, "2026-03-27T18:00Z", 5, 5),
             row(2, "2026-03-28T18:00Z", 10, 0, "simulacro"),
             row(3, "2026-04-03T18:00Z", 120, 0)]
-    if os.environ.get("PREMIUM_DISCOVERY"):
+    if os.environ.get("PREMIUM_TRANSITION"):
+        run(browser, 390, "2026-04-02T13:59:45+00:00", [], True, "transition")
+    elif os.environ.get("PREMIUM_DISCOVERY"):
         run(browser, 390, "2026-04-01T22:00+00:00", [], True, "discovery")
     elif os.environ.get("RECAP_OFF"):
         run(browser, 390, "2026-04-03T01:00+00:00", rows, False, "off")

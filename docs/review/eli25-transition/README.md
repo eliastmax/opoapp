@@ -1,0 +1,7 @@
+# ELI-25 · Caducidad de la prueba en Crear (solo revisión)
+
+Si el servidor ha confirmado acceso sin límite y devuelve un plazo de prueba, el selector vuelve a pedir el saldo cuando vence. Deja de mostrar como vigente cualquier respuesta ilimitada solicitada antes del vencimiento. No escribe una suscripción, no termina una sesión en curso, no cambia el progreso ni aplica el cupo desde el cliente. La restricción real sigue en el servidor; un saldo no comprobado no se muestra como cero. Visibilidad y foco sincronizan el vencimiento después de suspender el navegador.
+
+Verificar `bun test src/lib/__tests__/free-allowance.test.ts` y TypeScript. Reutilizar la compilación local descrita en la [evidencia de descubrimiento](../eli25-premium-recap/README.md), con los indicadores de revisión habilitados solo en el ensayo aislado. Ejecutar `PREMIUM_TRANSITION=1 python docs/review/eli25-premium-recap/check-mobile.py`. En 390 px, el perfil simulado pasa de unlimited a saldo 8 al cruzar el vencimiento, antes del sondeo normal de 30 segundos, sin recargar la página.
+
+No es una validación de la suscripción pagada ni de conservar historial en producción. La transición comercial final exige una fuente de permiso pagado y precio de invitación verificados, activación con el primer entrenamiento real, validación de todos los constructores y el bloqueo de despliegue. Ningún interruptor real se habilita con este cambio.

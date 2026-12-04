@@ -38,3 +38,16 @@ export function isFreeQuotaRejection(error: unknown) {
   const {code,message} = error as {code?: unknown; message?: unknown};
   return code === "P0001" && message === "OPONEXUS_FREE_DAILY_LIMIT";
 }
+
+/** After a known trial boundary, unlimited access must come from a fresh server read. */
+export function quotaCurrentThroughTrialExpiry(
+  quota: FreeQuota | null | undefined,
+  requestedAt: number | undefined,
+  expiresAt: string | null,
+  now: number,
+) {
+  if (!quota) return false;
+  const expiry = expiresAt ? Date.parse(expiresAt) : NaN;
+  if (quota.remaining !== null || !Number.isFinite(expiry) || now < expiry) return true;
+  return requestedAt !== undefined && requestedAt >= expiry;
+}

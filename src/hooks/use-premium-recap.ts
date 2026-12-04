@@ -16,8 +16,8 @@ export const premiumRecapEnabled = isTrialReleaseBuild(
 );
 const api = supabase as unknown as { rpc: TrialReleaseRpc };
 
-export function usePremiumRecapOffer(userId: string, enabled: boolean) {
-  const trial = useQuery({
+export function usePremiumTrialWindow(userId: string, enabled: boolean) {
+  return useQuery({
     queryKey: ["eli25-premium-recap-window", userId],
     enabled: premiumRecapEnabled && enabled,
     retry: false,
@@ -28,6 +28,10 @@ export function usePremiumRecapOffer(userId: string, enabled: boolean) {
       return parsePremiumTrialWindow(result.data);
     },
   });
+}
+
+export function usePremiumRecapOffer(userId: string, enabled: boolean) {
+  const trial = usePremiumTrialWindow(userId, enabled);
   const window = enabled && premiumRecapEnabled && !trial.isError ? trial.data : null;
   const key = window ? premiumRecapSeenKey(userId, window) : null;
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
