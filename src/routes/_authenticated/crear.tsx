@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
@@ -69,6 +69,10 @@ import { useActiveOpposition } from "@/hooks/use-active-opposition";
 import { topicLabel } from "@/lib/topic-label";
 import { atomicManualPracticeEnabled, manualPractice } from "@/lib/save-manual-practice";
 import { toUserFacingError } from "@/lib/user-facing-error";
+import { freeQuotaQueryKey, useFreeQuota } from "@/hooks/use-free-quota";
+import {
+  isFreeQuotaRejection, madridQuotaReset, quotaWarning, rejectionStillApplies, type QuotaRejection,
+} from "@/lib/free-allowance";
 
 export const Route = createFileRoute("/_authenticated/crear")({
   validateSearch: (
@@ -99,6 +103,16 @@ function CrearPage({
   const opposition = useActiveOpposition().data;
   const oppositionId = opposition?.id;
   const startingRef = useRef(false);
+  const { user } = Route.useRouteContext();
+  const queryClient = useQueryClient();
+  const quota = useFreeQuota(user.id, opposition?.code === "auxiliar-administrativo-sms" &&
+    Boolean(user.email_confirmed_at) && !user.is_anonymous);
+  const availableQuota = !quota.isError && quota.data && Date.parse(quota.data.resetsAt) > Date.now()
+    ? quota.data
+    : null;
+  const balance = availableQuota?.remaining ?? null;
+  const inTrial = availableQuota !== null && availableQuota.remaining === null;
+  const [quotaRejection, setQuotaRejection] = useState<QuotaRejection | null>(null);
   const [contentScope, setContentScope] = useState<ContentScope>("tema");
   const [chosenTopicId, setTopicId] = useState(initialTopic ?? "");
   const [multiTopicIds, setMultiTopicIds] = useState<string[]>([]);
@@ -183,6 +197,11 @@ function CrearPage({
       ? Boolean(topicId)
       : multiTopicSelectionValid(selectedTopicIds, cantidad);
   const canStart = hasContent;
+  const scope = JSON.stringify([contentScope, selectedTopicIds, subtopicIds, selectedStage, modalidad, cantidad]);
+  const serverRejectedSelection = rejectionStillApplies(quotaRejection, scope, availableQuota);
+  const shouldShowQuotaWarning = balance !== null && (serverRejectedSelection ||
+    quotaWarning(modalidad, cantidad, availableQuota));
+  const minForScope = contentScope === "tema" ? 1 : Math.max(1, selectedTopicIds.length);
 
   const filteredSubtopics = useMemo(() => {
     const query = normalizeSearch(subtopicSearch);
@@ -273,6 +292,7 @@ function CrearPage({
     if (!canStart || startingRef.current) return;
     startingRef.current = true;
     setStarting(true);
+    setQuotaRejection(null);
     try {
       const { data: userData } = await supabase.auth.getUser();
       const userId = userData.user!.id;
@@ -467,6 +487,10 @@ function CrearPage({
         search: { block: undefined, session: undefined },
       });
     } catch (e) {
+      if (isFreeQuotaRejection(e) && availableQuota) {
+        setQuotaRejection({ scope, resetsAt: availableQuota.resetsAt });
+        void queryClient.invalidateQueries({ queryKey: freeQuotaQueryKey });
+      }
       toast.error(toUserFacingError(e).message);
     } finally {
       startingRef.current = false;
@@ -895,18 +919,50 @@ function CrearPage({
         <div className="space-y-1.5">
           <Label>Nº de preguntas</Label>
           <div className="grid grid-cols-5 gap-2">
-            {CANTIDADES.map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => setCantidad(n)}
-                disabled={contentScope !== "tema" && n < selectedTopicIds.length}
-                className={`h-11 rounded-xl border text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${cantidad === n ? "border-primary bg-primary text-primary-foreground shadow-sm" : "bg-background hover:bg-muted"}`}
-              >
-                {n}
-              </button>
-            ))}
+            {CANTIDADES.map((n) => {
+              const gold = quotaWarning(modalidad, n, availableQuota);
+              const active = cantidad === n;
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setCantidad(n)}
+                  aria-pressed={active}
+                  aria-label={gold ? `${n} preguntas · ${inTrial ? "Sin límite con Premium" : "Puede superar el cupo Free"}` : undefined}
+                  disabled={contentScope !== "tema" && n < selectedTopicIds.length}
+                  className={`min-h-11 rounded-xl border text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${active ? `border-primary bg-primary text-primary-foreground ${gold ? "ring-2 ring-[#E7C47E]" : ""}` : gold ? "border-[#E7C47E] bg-[#FBF0D8] text-[#785522]" : "bg-background hover:bg-muted"}`}
+                >
+                  {n}
+                  {gold && <span className={`block text-[9px] ${active ? "text-[#FBF0D8]" : "text-[#785522]"}`}>Premium</span>}
+                </button>
+              );
+            })}
           </div>
+          {balance !== null && availableQuota && (
+            <div className="space-y-2" role="status" aria-live="polite">
+              <p className="text-sm text-muted-foreground">
+                {balance === 0
+                  ? `Te quedan 0 preguntas nuevas. El cupo se renueva el ${madridQuotaReset.format(new Date(availableQuota.resetsAt))} (España peninsular). Puedes seguir repasando.`
+                  : balance === 1 ? "Te queda 1 pregunta nueva hoy." : `Te quedan ${balance} preguntas nuevas hoy.`}
+              </p>
+              {shouldShowQuotaWarning && (
+                <div className="space-y-2 rounded-xl border border-[#E7C47E] bg-[#FBF0D8] p-3 text-[#785522]">
+                  <p className="text-sm font-bold">¿Nos quedamos cortos?</p>
+                  <p className="text-sm">
+                    {serverRejectedSelection
+                      ? "La selección contenía más preguntas nuevas de las que te quedan."
+                      : "Si todas son nuevas, esta cantidad supera el cupo de hoy."}{" "}
+                    Las preguntas repetidas no gastan cupo.
+                  </p>
+                  {balance >= minForScope && balance < cantidad && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => setCantidad(balance)}>
+                      {balance === 1 ? "Ajustar a 1 pregunta" : `Ajustar a ${balance} preguntas`}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           {contentScope !== "tema" && cantidad < selectedTopicIds.length && (
             <p className="text-xs text-amber-700">
               Elige al menos {selectedTopicIds.length} preguntas para incluir todos los temas.
