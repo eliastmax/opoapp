@@ -4,11 +4,14 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 origin="https://127.0.0.1:17943"
 full_local=os.environ.get("ELI24_FULLLOCAL")=="1"
+interactive=os.environ.get("ELI24_REVIEW_INTERACTIVE")=="1"
+if interactive and not full_local:
+  raise SystemExit("La vista manual solo está disponible con el ejecutor local integrado.")
 backend="https://kimswvynzehmilqydcgz.supabase.co"
 proof=Path(os.environ["ELI24_EVIDENCE_DIR"]) if os.environ.get("ELI24_EVIDENCE_DIR") else None
 with sync_playwright() as pw:
-  browser=pw.chromium.launch(executable_path=os.environ["ELI24_CHROMIUM"],args=["--no-sandbox"])
-  ctx=browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,ignore_https_errors=True)
+  browser=pw.chromium.launch(executable_path=os.environ["ELI24_CHROMIUM"],args=["--no-sandbox"],headless=not interactive)
+  ctx=browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,ignore_https_errors=True,service_workers="block")
   def local(r):
     req=r.request
     if req.url.startswith(origin+"/"):
@@ -170,5 +173,10 @@ with sync_playwright() as pw:
       lines.extend([f"file {path.name}",f"duration {max(.05,min(duration,1.3)):.3f}"])
     lines.append(f"file {captured[-1][0].name}")
     (frames/"timeline.txt").write_text("\n".join(lines)+"\n")
+  if interactive:
+    go("Hoy","/inicio")
+    print("OpoNexus · Vista privada: cuenta y evaluación ficticias cargadas en Hoy. Cierra la pestaña para terminar.",flush=True)
+    if not page.is_closed():
+      page.wait_for_event("close",timeout=0)
   ctx.close();browser.close()
 print("PASS: mobile browser with bundled real app and real isolated PostgreSQL. Guest, 10 questions, resume, result before signup, synthetic email confirmation, single transfer and history. No production Auth or real email.")
