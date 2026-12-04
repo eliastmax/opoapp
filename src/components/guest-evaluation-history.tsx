@@ -4,6 +4,18 @@ import { supabase } from "@/integrations/supabase/client";
 import { readGuestHistory } from "@/lib/guest-account-link";
 import { guestHistoryVisible } from "@/lib/guest-history-release";
 
+export function useGuestEvaluationHistory(userId: string | null) {
+  return useQuery({
+    queryKey: ["guest-evaluation-history", userId],
+    enabled: guestHistoryVisible && Boolean(userId),
+    staleTime: 60_000,
+    queryFn: async () => {
+      const session = (await supabase.auth.getSession()).data.session;
+      return session?.user.id === userId ? readGuestHistory(session.access_token) : [];
+    },
+  });
+}
+
 export function GuestEvaluationHistory({
   userId,
   welcome = false,
@@ -11,15 +23,7 @@ export function GuestEvaluationHistory({
   userId: string;
   welcome?: boolean;
 }) {
-  const evaluation = useQuery({
-    queryKey: ["guest-evaluation-history", userId],
-    enabled: guestHistoryVisible,
-    staleTime: 60_000,
-    queryFn: async () => {
-      const session = (await supabase.auth.getSession()).data.session;
-      return session?.user.id === userId ? readGuestHistory(session.access_token) : [];
-    },
-  });
+  const evaluation = useGuestEvaluationHistory(userId);
   const rows = evaluation.data ?? [];
   if (!rows.length) return null;
   return (
@@ -30,13 +34,13 @@ export function GuestEvaluationHistory({
       <h2 className="font-bold">{welcome ? "No empezamos de cero." : "Evaluación inicial"}</h2>
       {welcome && (
         <p className="text-sm text-muted-foreground">
-          Ya sabemos algo sobre cómo llevas lo que has estudiado.
+          Tu evaluación está guardada. Aprovecha lo que acabas de practicar.
         </p>
       )}
       {(welcome ? rows.slice(0, 1) : rows).map((row, i) => (
         <div key={i} className="space-y-2 text-sm">
           <p className="font-semibold">
-            {row.topic} · {row.score} de {row.total} aciertos
+            {row.topic} · {row.total} preguntas · {row.score} aciertos
           </p>
           {row.reinforce.length > 0 && (
             <p>Te conviene reforzar: {row.reinforce.slice(0, 3).join(", ")}.</p>
@@ -51,7 +55,7 @@ export function GuestEvaluationHistory({
           className="inline-flex min-h-11 items-center font-semibold text-primary underline"
           to="/crear"
         >
-          Continuar mi preparación
+          Empezar mi entrenamiento
         </Link>
       )}
     </section>

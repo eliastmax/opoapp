@@ -1,0 +1,109 @@
+import base64
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+origin="https://127.0.0.1:17943"
+proof=Path(os.environ["ELI24_EVIDENCE_DIR"]) if os.environ.get("ELI24_EVIDENCE_DIR") else None
+with sync_playwright() as pw:
+  browser=pw.chromium.launch(executable_path=os.environ["ELI24_CHROMIUM"],args=["--no-sandbox"])
+  ctx=browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,ignore_https_errors=True)
+  def local(r):
+    if r.request.url.startswith(origin+"/"): r.continue_()
+    else: r.abort()
+  ctx.route("**/*",local)
+  page=ctx.new_page()
+  recording=os.environ.get("ELI24_RECORD_FRAMES")
+  captured=[]
+  if recording:
+    frames=Path(recording)
+    frames.mkdir(parents=True,exist_ok=True)
+    tape=ctx.new_cdp_session(page)
+    def frame(event):
+      tape.send("Page.screencastFrameAck",{"sessionId":event["sessionId"]})
+      stamp=event.get("metadata",{}).get("timestamp")
+      if stamp is None: return
+      path=frames/f"frame-{len(captured):04}.jpg"
+      path.write_bytes(base64.b64decode(event["data"]))
+      captured.append((path,stamp))
+    tape.on("Page.screencastFrame",frame)
+    tape.send("Page.startScreencast",{"format":"jpeg","quality":85,"maxWidth":390,"maxHeight":844})
+  def evidence_pause():
+    if recording: page.wait_for_timeout(600)  # Only to make the visible evidence readable.
+
+  page.goto(origin+"/")
+  panel=page.locator("#opn-evaluacion")
+  panel.get_by_role("combobox").select_option(os.environ["ELI24_SYNTHETIC_TOPIC"])
+  if proof: panel.screenshot(path=proof/"OpoNexus-evaluacion-selector-Prueba.png")
+  panel.get_by_role("button",name="Que sea lo que el BOE quiera").click()
+  expect(page).to_have_url(origin+"/evaluacion")
+  for i in range(1,11):
+    expect(panel.get_by_role("heading",name=f"Pregunta {i} de 10",exact=True)).to_be_visible(timeout=9000)
+    expect(panel.get_by_text("Explicación sintética.")).to_have_count(0)
+    panel.get_by_role("radio",name="Primera" if i<=7 else "Segunda",exact=True).check()
+    panel.get_by_role("button",name="Comprobar respuesta").click()
+    expect(panel.get_by_text("Explicación sintética.")).to_be_visible()
+    if i==3:
+      page.reload()
+      expect(panel.get_by_role("heading",name="Pregunta 3 de 10",exact=True)).to_be_visible()
+      expect(panel.get_by_text("Explicación sintética.")).to_be_visible()
+      expect(panel.get_by_role("radio",name="Primera Correcta",exact=True)).to_be_checked()
+      # No application session/cookies are shared with an unrelated browser context.
+      isolated=browser.new_context(viewport={"width":1440,"height":900},ignore_https_errors=True)
+      isolated.route("**/*",local)
+      other=isolated.new_page();other.goto(origin+"/")
+      expect(other.get_by_role("combobox")).to_be_visible()
+      expect(other.get_by_role("heading",name="Pregunta 3 de 10",exact=True)).to_have_count(0)
+      isolated.close()
+    panel.get_by_role("button",name="Ver mis resultados" if i==10 else "Siguiente pregunta").click()
+  expect(panel.get_by_role("heading",name="Ya sabemos por dónde empezar.")).to_be_visible()
+  expect(panel.locator(".opn-result-score").get_by_text("7 aciertos · 3 errores",exact=True)).to_be_visible()
+  page.get_by_role("heading",name="Ya sabemos por dónde empezar.").scroll_into_view_if_needed()
+  if proof: page.screenshot(path=proof/"OpoNexus-evaluacion-resultado-Prueba.png")
+  evidence_pause()
+  panel.get_by_role("link",name="Guardar mi progreso y continuar").click()
+  page.wait_for_url("**/auth?**fromEvaluation=true**")
+  page.locator("#signup-name").fill("Cuenta de prueba")
+  page.locator("#signup-email").fill("guest-browser-test@example.invalid")
+  page.locator("#signup-password").fill("Fixture-only-Password-123")
+  page.get_by_role("button",name="Crear cuenta",exact=True).click()
+  expect(page.get_by_role("heading",name="Revisa tu correo")).to_be_visible(timeout=12000)
+  evidence_pause()
+  fixture=ctx.request.post(origin+"/__fixture_confirm")
+  assert fixture.ok
+  confirmation=fixture.json()["fragment"]
+  page.goto(origin+"/auth?mode=login#"+confirmation)
+  page.wait_for_url("**/inicio")
+  expect(page.get_by_role("heading",name="No empezamos de cero.")).to_be_visible(timeout=12000)
+  expect(page.get_by_text("Tu evaluación está guardada.",exact=False)).to_be_visible()
+  expect(page.get_by_role("link",name="Empezar mi entrenamiento")).to_be_visible()
+  expect(page.get_by_text("10 preguntas · 7 aciertos",exact=False)).to_be_visible()
+  if proof: page.get_by_role("region",name="Evaluación inicial").screenshot(path=proof/"OpoNexus-evaluacion-transferida-Prueba.png")
+  assert any(c["name"]=="__Host-oponexus-evaluation" for c in ctx.cookies())
+  # The response was lost after commit: the cookie remains, so reopen normal auth
+  # to retry using the same account and session, not a forged guest action.
+  page.goto(origin+"/auth?mode=login")
+  page.wait_for_url("**/inicio")
+  expect(page.get_by_role("region",name="Evaluación inicial").get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
+  assert not any(c["name"]=="__Host-oponexus-evaluation" for c in ctx.cookies())
+  page.reload()
+  expect(page.get_by_role("region",name="Evaluación inicial").get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
+  evidence_pause()
+  page.goto(origin+"/historial")
+  expect(page.get_by_role("heading",name="Evaluación inicial")).to_be_visible()
+  expect(page.get_by_text("Tu historial está vacío",exact=True)).to_have_count(0)
+  expect(page.get_by_text("Aún no tienes entrenamientos",exact=True)).to_be_visible()
+  expect(page.get_by_role("region",name="Evaluación inicial").get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
+  page.reload()
+  expect(page.get_by_role("region",name="Evaluación inicial").get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
+  if recording:
+    evidence_pause()
+    tape.send("Page.stopScreencast")
+    assert len(captured)>=5
+    lines=[]
+    for i,(path,stamp) in enumerate(captured):
+      duration=captured[i+1][1]-stamp if i+1<len(captured) else 1.4
+      lines.extend([f"file {path.name}",f"duration {max(.05,min(duration,1.3)):.3f}"])
+    lines.append(f"file {captured[-1][0].name}")
+    (frames/"timeline.txt").write_text("\n".join(lines)+"\n")
+  ctx.close();browser.close()
+print("PASS: mobile browser with bundled real app and real isolated PostgreSQL. Guest, 10 questions, resume, result before signup, synthetic email confirmation, single transfer and history. No production Auth or real email.")

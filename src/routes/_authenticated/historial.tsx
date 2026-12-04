@@ -1,4 +1,4 @@
-import { GuestEvaluationHistory } from "@/components/guest-evaluation-history";
+import { GuestEvaluationHistory, useGuestEvaluationHistory } from "@/components/guest-evaluation-history";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -57,7 +57,11 @@ function HistorialPage() {
     },
   });
 
-  const isLoading = activeOpposition.isLoading || history.isLoading;
+  const guestHistory = useGuestEvaluationHistory(
+    activeOpposition.data?.code === "auxiliar-administrativo-sms" ? user.id : null,
+  );
+  const hasEvaluation = Boolean(guestHistory.data?.length);
+  const isLoading = activeOpposition.isLoading || history.isLoading || guestHistory.isLoading;
   const hasError = activeOpposition.isError || history.isError;
   const tests = history.data ?? [];
   const overview = historyOverview(tests);
@@ -128,7 +132,7 @@ function HistorialPage() {
       ) : tests.length === 0 ? (
         <Card className="p-7 text-center">
           <ClipboardList className="mx-auto mb-3 h-8 w-8 text-primary" />
-          <p className="font-semibold">Tu historial está vacío</p>
+          <p className="font-semibold">{hasEvaluation ? "Aún no tienes entrenamientos" : "Tu historial está vacío"}</p>
           <p className="mt-1 text-sm text-muted-foreground">
             Cuando empieces un test, podrás recuperarlo y consultar aquí su resultado.
           </p>

@@ -1,0 +1,23 @@
+# ELI-24 · Evaluación → registro → Hoy
+
+Ensayo local de Chromium a 390 px con la compilación real, PostgreSQL 17 desechable y confirmación de cuenta simulada. Se reutiliza el SQL del ensayo previamente acreditado: `fixture-schema.sql` es un soporte de prueba, no una migración ni un permiso de despliegue. Sin preguntas, cuentas, llaves ni correos reales.
+
+Verifica que se mantienen los 7 aciertos de 10 en la cuenta confirmada y se muestran una vez tanto en Hoy como en Historial, también tras recargar. El servidor de prueba guarda la transferencia pero devuelve un error la primera vez; se reintenta por la entrada normal de autenticación con la misma cuenta. Las dos solicitudes resultan en una única fila, del titular confirmado, con resultado 7/10. No se asignaron preguntas autenticadas ni se creó un test ni una prueba Premium en la base aislada. El cupo nuevo no se consume al no existir asignaciones. Los indicadores de cupo, prueba Premium y documentos legales permanecen desactivados en esta compilación; no es prueba de Stripe, de correo real ni de un despliegue con esos indicadores activos.
+
+## Reproducción
+
+Desde la raíz, con las dependencias del repositorio ya instaladas y Chromium, Playwright, Node 24, OpenSSL y el PostgreSQL de ensayos disponible:
+
+```sh
+VITE_SUPABASE_URL=https://127.0.0.1:17943 \
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_isolated_fixture \
+VITE_OPONEXUS_GUEST_UI=enabled VITE_OPONEXUS_LEGAL_RELEASE=disabled \
+VITE_OPONEXUS_TRIAL_RELEASE=disabled VITE_OPONEXUS_FREE_QUOTA=disabled \
+NITRO_PRESET=netlify node node_modules/vite/bin/vite.js build
+ELI25_PG_TEST_DEPS=<dependencias locales de PostgreSQL> ELI24_CHROMIUM=<binario local> \
+node docs/review/eli24-landing-compact/continuity/guest-transfer-db.mjs
+```
+
+El ensayo crea un certificado efímero y lo elimina junto con la base. Para grabar, definir `ELI24_RECORD_FRAMES` con un directorio autorizado vacío e interpretar el `timeline.txt` como entrada concat de FFmpeg. La grabación muestra exclusivamente datos ficticios.
+
+Se corrigió un estado contradictorio detectado en la primera grabación: cuando hay una evaluación pero todavía no hay entrenamientos, Historial muestra «Aún no tienes entrenamientos», no «Tu historial está vacío». La prueba cubre esta distinción.
