@@ -73,7 +73,47 @@ try {
   await owner.query("INSERT INTO catalog_maintenance_private.auxiliar_v6_release(fingerprint) VALUES($1)",[release]);
   const migration = new URL("./fixture-schema.sql",import.meta.url);
   await owner.query(await readFile(migration,"utf8"));
-  if (process.argv.includes("--pool-coverage")) {
+  if (process.argv.includes("--guest-retention")) {
+    const permissions = await owner.query(`SELECT
+      has_function_privilege('anon','public.eli24_guest(text,text,jsonb)','EXECUTE') AS anonymous,
+      has_function_privilege('authenticated','public.eli24_guest(text,text,jsonb)','EXECUTE') AS authenticated,
+      has_function_privilege('service_role','public.eli24_guest(text,text,jsonb)','EXECUTE') AS service`);
+    assert.deepEqual(permissions.rows[0],{anonymous:false,authenticated:false,service:true});
+    await owner.query("INSERT INTO auth.users(id,email_confirmed_at) VALUES($1,now())",[user]);
+    await addQuestion(topic,1,"medio",0);
+    await owner.query(`INSERT INTO eli24_guest_private.sessions
+      (secret_hash,topic_id,created_at,expires_at,completed_at,identity_hash,claimed_user)
+      SELECT lpad(to_hex(n),64,'0'),$1,now()-interval '170 hours',
+        now()-interval '2 hours',now()-interval '169 hours',
+        CASE WHEN n=1 THEN $2::text END,CASE WHEN n=1 THEN $3::uuid END
+      FROM generate_series(1,1001) AS n`,[topic,hash(7000),user]);
+    await owner.query(`INSERT INTO eli24_guest_private.sessions
+      (secret_hash,topic_id,created_at,expires_at) VALUES ($1,$2,now(),now()+interval '168 hours')`,[hash(9000),topic]);
+    await owner.query(`INSERT INTO eli24_guest_private.items(secret_hash,position,question_id,payload_fingerprint)
+      SELECT $1,1,question_id,payload_fingerprint FROM eli24_guest_private.pool
+      UNION ALL SELECT $2,1,question_id,payload_fingerprint FROM eli24_guest_private.pool`,[hash(1),hash(9000)]);
+    await owner.query(`INSERT INTO eli24_guest_private.history(user_id,claimed_at,summary)
+      VALUES($1,now(),'{"score":7,"total":10}')`,[user]);
+    await owner.query(`INSERT INTO eli24_guest_private.rates VALUES
+      (date_trunc('hour',now())-interval '2 hours','global',1),
+      (date_trunc('hour',now()),'global',1)`);
+    const service=await withService();
+    const counts=async()=> (await owner.query(`SELECT
+      (SELECT count(*)::int FROM eli24_guest_private.sessions) AS sessions,
+      (SELECT count(*)::int FROM eli24_guest_private.items) AS items,
+      (SELECT count(*)::int FROM eli24_guest_private.rates) AS rates`)).rows[0];
+    try {
+      assert.equal((await guest(service,"purge","")).status,"purged");
+      assert.equal((await counts()).sessions,2,"Only a batch of 1000 expired sessions");
+      for(let i=0;i<2;i++) assert.equal((await guest(service,"purge","")).status,"purged");
+      assert.deepEqual(await counts(),{sessions:1,items:1,rates:1});
+      assert.equal((await owner.query("SELECT secret_hash FROM eli24_guest_private.sessions")).rows[0].secret_hash,hash(9000));
+      assert.equal((await owner.query("SELECT secret_hash FROM eli24_guest_private.items")).rows[0].secret_hash,hash(9000));
+      const history=await guest(service,"history","",{userId:user});
+      assert.deepEqual(history.evaluations,[{score:7,total:10}]);
+      console.log("PASS: bounded guest cleanup, active session and imported result intact; repeated purge is safe");
+    } finally { await service.end(); }
+  } else if (process.argv.includes("--pool-coverage")) {
     let topics;
     const service=await withService();
     const available=(key)=>topics.find(t=>t.id===key)?.available;
