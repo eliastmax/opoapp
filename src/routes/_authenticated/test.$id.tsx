@@ -46,8 +46,13 @@ export const Route = createFileRoute("/_authenticated/test/$id")({
     block: typeof search.block === "string" ? search.block : undefined,
     session: typeof search.session === "string" ? search.session : undefined,
   }),
-  component: TestPage,
+  component: TestRoute,
 });
+
+function TestRoute() {
+  const { id } = Route.useParams();
+  return <TestPage key={id} />;
+}
 
 function TestPage() {
   const { id } = Route.useParams();
@@ -62,12 +67,22 @@ function TestPage() {
   const [incidentDetail, setIncidentDetail] = useState("");
   const [reporting, setReporting] = useState(false);
   const [finishing, setFinishing] = useState(false);
-  const [initializedTestId, setInitializedTestId] = useState<string | null>(null);
+  const [finishFailed, setFinishFailed] = useState(false);
+  const finishInFlight = useRef(false);
+  const [initializedTestId, setInitializedTestId] = useState<string | null>(
+    null,
+  );
   const [clockNow, setClockNow] = useState(() => Date.now());
   const autoFinishRequested = useRef(false);
-  const [savingAnswerIds, setSavingAnswerIds] = useState<Set<string>>(() => new Set());
-  const [failedAnswerIds, setFailedAnswerIds] = useState<Set<string>>(() => new Set());
-  const [confirmingAnswerId, setConfirmingAnswerId] = useState<string | null>(null);
+  const [savingAnswerIds, setSavingAnswerIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [failedAnswerIds, setFailedAnswerIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [confirmingAnswerId, setConfirmingAnswerId] = useState<string | null>(
+    null,
+  );
   const [feedbackByAnswerId, setFeedbackByAnswerId] = useState<
     Record<string, ConfirmationFeedback>
   >({});
@@ -99,7 +114,9 @@ function TestPage() {
           return next;
         });
         setFailedAnswerIds((ids) => new Set(ids).add(answerId));
-        captureTechnicalEvent("test_answer_save_error", saveError, { operation: "save_answer" });
+        captureTechnicalEvent("test_answer_save_error", saveError, {
+          operation: "save_answer",
+        });
         toast.error(
           `${toUserFacingError(saveError).message} Tu respuesta sigue visible; pulsa Reintentar.`,
         );
@@ -109,7 +126,9 @@ function TestPage() {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["test", id],
     queryFn: async () => {
-      const { data: rows, error } = await supabase.rpc("get_my_test_session", { p_test_id: id });
+      const { data: rows, error } = await supabase.rpc("get_my_test_session", {
+        p_test_id: id,
+      });
       if (error) throw error;
       if (!rows?.length) throw new Error("Test not found");
       const first = rows[0];
@@ -149,8 +168,10 @@ function TestPage() {
   });
 
   const finish = useCallback(async () => {
-    if (finishing) return;
+    if (finishInFlight.current) return;
+    finishInFlight.current = true;
     setFinishing(true);
+    setFinishFailed(false);
     try {
       await answerSaves.current?.flush();
       const { error } = await supabase.rpc("complete_test", { p_test_id: id });
@@ -163,14 +184,20 @@ function TestPage() {
         qc.invalidateQueries({ queryKey: ["training-reviews"] }),
         qc.invalidateQueries({ queryKey: weeklyRoadmapQueryKey }),
       ]);
-      navigate({ to: "/resultados/$id", params: { id }, search, replace: true });
+      navigate({
+        to: "/resultados/$id",
+        params: { id },
+        search,
+        replace: true,
+      });
     } catch (error) {
       captureTechnicalEvent("rpc_error", error, { operation: "complete_test" });
       toast.error(toUserFacingError(error).message);
+      setFinishFailed(true);
+      finishInFlight.current = false;
       setFinishing(false);
-      autoFinishRequested.current = false;
     }
-  }, [finishing, id, navigate, qc, search]);
+  }, [id, navigate, qc, search]);
 
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
@@ -186,13 +213,19 @@ function TestPage() {
   useEffect(() => {
     if (!data || initializedTestId === id) return;
     const firstPending = data.answers.findIndex((answer) => !answer.confirmed);
-    setCurrent(firstPending >= 0 ? firstPending : Math.max(data.answers.length - 1, 0));
+    setCurrent(
+      firstPending >= 0 ? firstPending : Math.max(data.answers.length - 1, 0),
+    );
     setInitializedTestId(id);
   }, [data, id, initializedTestId]);
 
   const examSecondsRemaining =
     data?.test.exam_duration_minutes && !data.test.completado
-      ? remainingExamSeconds(data.test.fecha_inicio, data.test.exam_duration_minutes, clockNow)
+      ? remainingExamSeconds(
+          data.test.fecha_inicio,
+          data.test.exam_duration_minutes,
+          clockNow,
+        )
       : null;
 
   useEffect(() => {
@@ -221,7 +254,10 @@ function TestPage() {
     () => data?.answers.filter((a) => a.respuesta_usuario !== null).length ?? 0,
     [data],
   );
-  const doubts = useMemo(() => data?.answers.filter((a) => a.marked_doubt).length ?? 0, [data]);
+  const doubts = useMemo(
+    () => data?.answers.filter((a) => a.marked_doubt).length ?? 0,
+    [data],
+  );
   const remaining = total - answered;
   const guided = Boolean(search.block);
   const currentAnswer = data?.answers[current];
@@ -266,7 +302,9 @@ function TestPage() {
     return (
       <Card className="p-5 text-center">
         <p className="font-semibold">No hemos podido cargar el test</p>
-        <p className="mt-1 text-sm text-muted-foreground">{toUserFacingError(error).message}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {toUserFacingError(error).message}
+        </p>
         <Button className="mt-4" onClick={() => void refetch()}>
           Reintentar
         </Button>
@@ -284,7 +322,8 @@ function TestPage() {
   if (!question) return null;
 
   function selectOption(opt: Respuesta) {
-    if (item.confirmed) return;
+    if (item.confirmed || finishInFlight.current || examSecondsRemaining === 0)
+      return;
     qc.setQueryData<typeof data>(["test", id], (prev) => {
       if (!prev) return prev;
       const answers = [...prev.answers];
@@ -295,28 +334,38 @@ function TestPage() {
   }
 
   async function confirmAnswer() {
-    if (!item.respuesta_usuario || item.confirmed || confirmingAnswerId) return;
+    if (
+      !item.respuesta_usuario ||
+      item.confirmed ||
+      confirmingAnswerId ||
+      finishInFlight.current ||
+      examSecondsRemaining === 0
+    )
+      return;
     setConfirmingAnswerId(item.id);
     try {
       await answerSaves.current?.flush();
-      const { data: confirmation, error: confirmationError } = await supabase.rpc(
-        "confirm_test_answer",
-        {
+      const { data: confirmation, error: confirmationError } =
+        await supabase.rpc("confirm_test_answer", {
           p_test_id: id,
           p_answer_id: item.id,
           p_selected_answer: item.respuesta_usuario,
-        },
-      );
+        });
       if (confirmationError) throw confirmationError;
       const feedback = confirmation?.[0];
-      if (!feedback) throw new Error("No se recibió la confirmación de la respuesta");
+      if (!feedback)
+        throw new Error("No se recibió la confirmación de la respuesta");
       qc.setQueryData<typeof data>(["test", id], (previous) => {
         if (!previous) return previous;
         return {
           ...previous,
           answers: previous.answers.map((answer) =>
             answer.id === item.id
-              ? { ...answer, confirmed: true, confirmed_at: feedback.confirmed_at }
+              ? {
+                  ...answer,
+                  confirmed: true,
+                  confirmed_at: feedback.confirmed_at,
+                }
               : answer,
           ),
         };
@@ -333,6 +382,7 @@ function TestPage() {
   }
 
   async function toggleDoubt() {
+    if (finishInFlight.current || examSecondsRemaining === 0) return;
     const markedDoubt = !item.marked_doubt;
     const { error } = await supabase
       .from("test_answers")
@@ -391,7 +441,9 @@ function TestPage() {
       await answerSaves.current?.flush();
       navigate({ to: "/inicio", replace: true });
     } catch (saveError) {
-      toast.error(`${toUserFacingError(saveError).message} Reintenta el guardado antes de salir.`);
+      toast.error(
+        `${toUserFacingError(saveError).message} Reintenta el guardado antes de salir.`,
+      );
     }
   }
 
@@ -414,8 +466,12 @@ function TestPage() {
         )}
         <div className="flex items-center gap-2 text-xs">
           <div className="flex items-baseline gap-1">
-            <span className="text-lg font-bold text-foreground">{current + 1}</span>
-            <span className="font-medium text-muted-foreground">de {total}</span>
+            <span className="text-lg font-bold text-foreground">
+              {current + 1}
+            </span>
+            <span className="font-medium text-muted-foreground">
+              de {total}
+            </span>
           </div>
           {examSecondsRemaining !== null ? (
             <div
@@ -454,7 +510,10 @@ function TestPage() {
           </div>
         </div>
         <div className="mt-1.5 flex items-center gap-3">
-          <Progress value={((current + 1) / total) * 100} className="h-1.5 flex-1" />
+          <Progress
+            value={((current + 1) / total) * 100}
+            className="h-1.5 flex-1"
+          />
           <span
             className="shrink-0 text-[11px] font-medium text-muted-foreground"
             aria-live="polite"
@@ -472,6 +531,7 @@ function TestPage() {
           <button
             type="button"
             onClick={toggleDoubt}
+            disabled={finishing || examSecondsRemaining === 0}
             aria-pressed={item.marked_doubt}
             className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               item.marked_doubt
@@ -479,7 +539,9 @@ function TestPage() {
                 : "border-border bg-background/80 text-muted-foreground hover:bg-muted"
             }`}
           >
-            <Flag className={`h-3.5 w-3.5 ${item.marked_doubt ? "fill-current" : ""}`} />
+            <Flag
+              className={`h-3.5 w-3.5 ${item.marked_doubt ? "fill-current" : ""}`}
+            />
             {item.marked_doubt ? "Con duda" : "Marcar duda"}
           </button>
         </div>
@@ -488,7 +550,11 @@ function TestPage() {
         </h1>
       </Card>
 
-      <div className="space-y-2" role="radiogroup" aria-label="Opciones de respuesta">
+      <div
+        className="space-y-2"
+        role="radiogroup"
+        aria-label="Opciones de respuesta"
+      >
         {options.map(([letter, text]) => {
           const active = item.respuesta_usuario === letter;
           return (
@@ -498,7 +564,12 @@ function TestPage() {
               onClick={() => selectOption(letter)}
               role="radio"
               aria-checked={active}
-              disabled={item.confirmed || confirmingAnswerId === item.id}
+              disabled={
+                item.confirmed ||
+                confirmingAnswerId === item.id ||
+                finishing ||
+                examSecondsRemaining === 0
+              }
               className={`min-h-14 w-full rounded-2xl border px-3 py-2.5 text-left shadow-[0_8px_24px_-22px_oklch(0.28_0.08_250/0.5)] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 item.confirmed
                   ? active
@@ -515,7 +586,9 @@ function TestPage() {
                 >
                   {letter}
                 </span>
-                <span className="flex-1 text-[0.94rem] leading-relaxed">{text}</span>
+                <span className="flex-1 text-[0.94rem] leading-relaxed">
+                  {text}
+                </span>
               </div>
             </button>
           );
@@ -549,7 +622,9 @@ function TestPage() {
             ) : (
               <XCircle className="h-5 w-5 text-destructive" />
             )}
-            <p className="font-bold">{feedback.is_correct ? "Correcta" : "Incorrecta"}</p>
+            <p className="font-bold">
+              {feedback.is_correct ? "Correcta" : "Incorrecta"}
+            </p>
           </div>
           {!feedback.is_correct && feedback.correct_answer && (
             <div className="rounded-xl border border-success/20 bg-background/75 p-3 text-sm">
@@ -558,13 +633,18 @@ function TestPage() {
               </p>
               <p className="mt-1 font-semibold leading-relaxed text-success">
                 {feedback.correct_answer}.
-                {options.find(([letter]) => letter === feedback.correct_answer)?.[1]}
+                {
+                  options.find(
+                    ([letter]) => letter === feedback.correct_answer,
+                  )?.[1]
+                }
               </p>
             </div>
           )}
           {feedback.concept_title && (
             <div className="text-sm">
-              <span className="font-semibold">Concepto:</span> {feedback.concept_title}
+              <span className="font-semibold">Concepto:</span>{" "}
+              {feedback.concept_title}
             </div>
           )}
           {feedback.explanation && (
@@ -581,20 +661,66 @@ function TestPage() {
       )}
 
       {(savingAnswerIds.has(item.id) || failedAnswerIds.has(item.id)) && (
-        <div className="flex items-center justify-between text-xs" aria-live="polite">
+        <div
+          className="flex items-center justify-between text-xs"
+          aria-live="polite"
+        >
           <span
-            className={failedAnswerIds.has(item.id) ? "text-destructive" : "text-muted-foreground"}
+            className={
+              failedAnswerIds.has(item.id)
+                ? "text-destructive"
+                : "text-muted-foreground"
+            }
           >
             {failedAnswerIds.has(item.id)
               ? "No se ha podido guardar esta respuesta."
               : "Guardando respuesta…"}
           </span>
           {failedAnswerIds.has(item.id) && (
-            <Button size="sm" variant="outline" onClick={() => answerSaves.current?.retry(item.id)}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => answerSaves.current?.retry(item.id)}
+            >
               Reintentar
             </Button>
           )}
         </div>
+      )}
+
+      {finishFailed && examSecondsRemaining === 0 && (
+        <Card className="space-y-2 p-4" role="alert">
+          <p className="text-sm font-semibold">
+            No se ha podido corregir el simulacro.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {failedAnswerIds.size > 0
+              ? "Reintenta el guardado de las respuestas pendientes antes de corregir."
+              : "Cuando vuelva la conexión, puedes volver a intentar la corrección."}
+          </p>
+          {failedAnswerIds.size > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                const firstFailed = data.answers.findIndex((answer) =>
+                  failedAnswerIds.has(answer.id),
+                );
+                if (firstFailed >= 0) setCurrent(firstFailed);
+              }}
+            >
+              Ver respuesta sin guardar
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              disabled={finishing}
+              onClick={() => void finish()}
+            >
+              Reintentar corrección
+            </Button>
+          )}
+        </Card>
       )}
 
       <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-border/70 bg-background/90 shadow-[0_-12px_32px_-24px_oklch(0.28_0.08_250/0.55)] backdrop-blur-xl">
@@ -617,6 +743,8 @@ function TestPage() {
               className="h-12"
               disabled={
                 !item.respuesta_usuario ||
+                finishing ||
+                examSecondsRemaining === 0 ||
                 confirmingAnswerId === item.id ||
                 savingAnswerIds.has(item.id) ||
                 failedAnswerIds.has(item.id)
@@ -634,7 +762,12 @@ function TestPage() {
         </div>
       </footer>
 
-      <AlertDialog open={confirmFinish} onOpenChange={setConfirmFinish}>
+      <AlertDialog
+        open={confirmFinish}
+        onOpenChange={(open) => {
+          if (!finishInFlight.current) setConfirmFinish(open);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Finalizar test</AlertDialogTitle>
@@ -650,9 +783,21 @@ function TestPage() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={revisarRespuestas}>Revisar respuestas</AlertDialogCancel>
-            <AlertDialogAction onClick={finish} disabled={finishing || failedAnswerIds.size > 0}>
-              {finishing ? <Loader2 className="w-4 h-4 animate-spin" /> : "Finalizar y corregir"}
+            <AlertDialogCancel disabled={finishing} onClick={revisarRespuestas}>
+              Revisar respuestas
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault();
+                void finish();
+              }}
+              disabled={finishing || failedAnswerIds.size > 0}
+            >
+              {finishing ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                "Finalizar y corregir"
+              )}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -663,7 +808,8 @@ function TestPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>¿Salir del test?</AlertDialogTitle>
             <AlertDialogDescription>
-              El test no se corregirá y las respuestas dadas no afectarán a tus fallos activos.
+              El test no se corregirá y las respuestas dadas no afectarán a tus
+              fallos activos.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -686,11 +832,15 @@ function TestPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Comunicar incidencia</AlertDialogTitle>
             <AlertDialogDescription>
-              No cambia esta pregunta ni tu resultado. Quedará anotada para revisarla después.
+              No cambia esta pregunta ni tu resultado. Quedará anotada para
+              revisarla después.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-3">
-            <label className="block text-sm font-medium" htmlFor="incident-reason">
+            <label
+              className="block text-sm font-medium"
+              htmlFor="incident-reason"
+            >
               Motivo
             </label>
             <select
@@ -701,17 +851,26 @@ function TestPage() {
             >
               <option value="error_juridico">Posible error jurídico</option>
               <option value="enunciado_ambiguo">Enunciado ambiguo</option>
-              <option value="referencia_incorrecta">Referencia o página incorrecta</option>
-              <option value="duplicada_similar">Duplicada o demasiado parecida</option>
+              <option value="referencia_incorrecta">
+                Referencia o página incorrecta
+              </option>
+              <option value="duplicada_similar">
+                Duplicada o demasiado parecida
+              </option>
               <option value="redaccion_formato">Redacción o formato</option>
             </select>
-            <label className="block text-sm font-medium" htmlFor="incident-detail">
+            <label
+              className="block text-sm font-medium"
+              htmlFor="incident-detail"
+            >
               Nota opcional
             </label>
             <Textarea
               id="incident-detail"
               value={incidentDetail}
-              onChange={(event) => setIncidentDetail(event.target.value.slice(0, 600))}
+              onChange={(event) =>
+                setIncidentDetail(event.target.value.slice(0, 600))
+              }
               placeholder="Qué te hace dudar o qué debería revisarse"
             />
           </div>
@@ -724,7 +883,11 @@ function TestPage() {
               }}
               disabled={reporting}
             >
-              {reporting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Registrar incidencia"}
+              {reporting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                "Registrar incidencia"
+              )}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
