@@ -69,6 +69,7 @@ import { useActiveOpposition } from "@/hooks/use-active-opposition";
 import { topicLabel } from "@/lib/topic-label";
 import { atomicManualPracticeEnabled, manualPractice } from "@/lib/save-manual-practice";
 import { toUserFacingError } from "@/lib/user-facing-error";
+import { claimPremiumDiscovery } from "@/lib/premium-discovery";
 import { freeQuotaQueryKey, useFreeQuota } from "@/hooks/use-free-quota";
 import {
   isFreeQuotaRejection, madridQuotaReset, quotaWarning, rejectionStillApplies, type QuotaRejection,
@@ -111,7 +112,8 @@ function CrearPage({
     ? quota.data
     : null;
   const balance = availableQuota?.remaining ?? null;
-  const inTrial = availableQuota !== null && availableQuota.remaining === null;
+  const hasUnlimitedNew = availableQuota !== null && availableQuota.remaining === null;
+  const [unlimitedHint, setUnlimitedHint] = useState(false);
   const [quotaRejection, setQuotaRejection] = useState<QuotaRejection | null>(null);
   const [contentScope, setContentScope] = useState<ContentScope>("tema");
   const [chosenTopicId, setTopicId] = useState(initialTopic ?? "");
@@ -926,9 +928,16 @@ function CrearPage({
                 <button
                   key={n}
                   type="button"
-                  onClick={() => setCantidad(n)}
+                  onClick={() => {
+                    setCantidad(n);
+                    if (gold && hasUnlimitedNew) {
+                      if (claimPremiumDiscovery(user.id, "unlimited-new")) setUnlimitedHint(true);
+                    } else {
+                      setUnlimitedHint(false);
+                    }
+                  }}
                   aria-pressed={active}
-                  aria-label={gold ? `${n} preguntas · ${inTrial ? "Sin límite con Premium" : "Puede superar el cupo Free"}` : undefined}
+                  aria-label={gold ? `${n} preguntas · ${hasUnlimitedNew ? "Sin límite con Premium" : "Puede superar el cupo Free"}` : undefined}
                   disabled={contentScope !== "tema" && n < selectedTopicIds.length}
                   className={`min-h-11 rounded-xl border text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${active ? `border-primary bg-primary text-primary-foreground ${gold ? "ring-2 ring-[#E7C47E]" : ""}` : gold ? "border-[#E7C47E] bg-[#FBF0D8] text-[#785522]" : "bg-background hover:bg-muted"}`}
                 >
@@ -938,6 +947,11 @@ function CrearPage({
               );
             })}
           </div>
+          {unlimitedHint && hasUnlimitedNew && quotaWarning(modalidad, cantidad, availableQuota) && (
+            <p className="rounded-lg border border-[#E7C47E] bg-[#FBF0D8] px-3 py-2 text-sm text-[#785522]" role="status">
+              El dorado marca una ventaja de Premium: no tienes límite diario de preguntas nuevas.
+            </p>
+          )}
           {balance !== null && availableQuota && (
             <div className="space-y-2" role="status" aria-live="polite">
               <p className="text-sm text-muted-foreground">
@@ -972,7 +986,10 @@ function CrearPage({
 
         <div className="space-y-1.5">
           <Label>Modalidad</Label>
-          <Select value={modalidad} onValueChange={(v) => setModalidad(v as Modalidad)}>
+          <Select value={modalidad} onValueChange={(v) => {
+            setUnlimitedHint(false);
+            setModalidad(v as Modalidad);
+          }}>
             <SelectTrigger className="h-12">
               <SelectValue />
             </SelectTrigger>

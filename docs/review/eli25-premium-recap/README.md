@@ -27,3 +27,9 @@ python docs/review/eli25-premium-recap/check-mobile.py
 ```
 
 El ensayo usa un usuario sintético, finge respuestas en el navegador y bloquea la red externa. Puede usarse `CHROMIUM_BIN` para un navegador existente y `RECAP_SHOTS` para guardar capturas. Repetir exclusivamente la compilación con `VITE_OPONEXUS_TRIAL_RELEASE=disabled` y el recorrido con `RECAP_OFF=1` para comprobar ausencia de lecturas del resumen. No apuntar esta compilación a un despliegue ni utilizar credenciales reales.
+
+## Descubrimiento contextual
+
+El selector explica el dorado una sola vez cuando el usuario elige una cantidad de preguntas nuevas superior a 20 y el servidor confirma que no tiene límite. En Ajustes se identifica el análisis de simulacros que ya sirve el RPC; el aviso aparece solo cuando el usuario lo solicita y llegan resultados. Los avisos se recuerdan por ventaja y cuenta en ese navegador. No se etiquetan como Premium la personalización gratuita ni los simulacros base, y no se introducen nuevos permisos o una oferta de compra.
+
+Pruebas: `bun test src/lib/__tests__/premium-discovery.test.ts`. Para el ensayo móvil aislado, habilitar en esa compilación de revisión `VITE_OPONEXUS_ATOMIC_MANUAL_PRACTICE=enabled` y `VITE_OPONEXUS_FREE_QUOTA=enabled` en la prueba local sin conectar al backend real. Ejecutar `PREMIUM_DISCOVERY=1 python docs/review/eli25-premium-recap/check-mobile.py`. Comprueba primera selección, ausencia de avisos antes de actuar, recarga, segunda visita y análisis tras pulsar. Los indicadores de compilación deben permanecer deshabilitados en cualquier despliegue no autorizado.

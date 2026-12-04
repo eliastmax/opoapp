@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
+import { claimPremiumDiscovery } from "@/lib/premium-discovery";
 import { readTrialRelease, type TrialReleaseRpc } from "@/lib/trial-release";
 
 const trialApi = supabase as unknown as { rpc: TrialReleaseRpc };
@@ -22,11 +23,12 @@ const analysisApi = supabase as unknown as {
   }>;
 };
 
-function TrialAnalysis({ expiresAt }: { expiresAt: string }) {
+function TrialAnalysis({ expiresAt, userId }: { expiresAt: string; userId: string }) {
   const expiry = Date.parse(expiresAt);
   const [rows, setRows] = useState<AnalysisRow[] | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "failed">("idle");
   const alive = useRef(false);
+  const [analysisHint, setAnalysisHint] = useState(false);
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; };
@@ -41,6 +43,9 @@ function TrialAnalysis({ expiresAt }: { expiresAt: string }) {
       if (result.error || !result.data) throw new Error();
       if (!alive.current || Date.now() >= expiry) return;
       setRows(result.data);
+      if (result.data.length > 0 && claimPremiumDiscovery(userId, "simulation-analysis")) {
+        setAnalysisHint(true);
+      }
       setStatus("idle");
     } catch {
       if (alive.current && Date.now() < expiry) setStatus("failed");
@@ -50,7 +55,12 @@ function TrialAnalysis({ expiresAt }: { expiresAt: string }) {
   if (Date.now() >= expiry) return null;
   return (
     <section id="analisis-simulacros" className="scroll-mt-24 space-y-2 border-t pt-3" aria-label="Análisis de simulacros">
-      <h3 className="font-medium">Qué temas repasar primero</h3>
+      <h3 className="font-medium">
+        Qué temas repasar primero{" "}
+        <span className="inline-block rounded-full border border-[#E7C47E] bg-[#FBF0D8] px-2 py-0.5 text-xs font-medium text-[#785522]">
+          Premium
+        </span>
+      </h3>
       <p className="text-sm text-muted-foreground">Fallos por tema en hasta tus cinco últimos simulacros completados. Solo cuenta las respuestas marcadas.</p>
       <Button type="button" variant="outline" disabled={status === "loading"} onClick={load}>
         {status === "loading" ? "Calculando…" : "Ver análisis de simulacros"}
@@ -58,6 +68,9 @@ function TrialAnalysis({ expiresAt }: { expiresAt: string }) {
       <div aria-live="polite">
         {status === "failed" && <p className="text-sm">No se pudo consultar el análisis. Comprueba el estado de la prueba.</p>}
         {rows?.length === 0 && <p className="text-sm">Completa un simulacro para ver aquí tus resultados.</p>}
+        {analysisHint && rows && rows.length > 0 && (
+          <p className="mb-2 text-sm">Con Premium puedes consultar este análisis. Tus simulacros y correcciones siguen en el historial.</p>
+        )}
         {rows && rows.length > 0 && (
           <ul className="space-y-1 text-sm">
             {rows.map((row) => (
@@ -125,7 +138,7 @@ export function TrialReleaseCard({ userId }: { userId: string }) {
           {status.isFetching ? "Comprobando…" : "Volver a comprobar"}
         </Button>
       )}
-      {activeUntil && <TrialAnalysis key={`${userId}:${activeUntil}`} expiresAt={activeUntil} />}
+      {activeUntil && <TrialAnalysis key={`${userId}:${activeUntil}`} expiresAt={activeUntil} userId={userId} />}
     </Card>
   );
 }

@@ -75,6 +75,11 @@ def run(browser, width, now, rows, active, scenario):
             return respond([dict(id=opp, code="auxiliar-administrativo-sms", name="Auxiliar SMS")])
         if path == "product_tour_states":
             return respond([dict(user_id=uid, completed_at="2026-01-01", completion_kind="completed")])
+        if path == "eli25_get_free_quota":
+            return respond([dict(remaining=None if active else 8, resets_at="2026-04-04T22:00:00Z")])
+        if path == "eli25_trial_simulation_analysis":
+            checks.append("analysis")
+            return respond([dict(topic_number=1, answered=10, mistakes=3)])
         if path == "eli25_get_premium_trial":
             checks.append("window")
             return respond([dict(can_start=False, is_active=active, started_at=start, expires_at=expiry)])
@@ -92,6 +97,46 @@ def run(browser, width, now, rows, active, scenario):
     context.route("**/*", route)
     page = context.new_page()
     page.clock.set_fixed_time(datetime.fromisoformat(now))
+    if scenario == "discovery":
+        page.goto(origin + "/crear?review=dudas")
+        hint = page.get_by_text("El dorado marca una ventaja", exact=False)
+        mode = page.get_by_role("combobox")
+        expect(mode).to_be_visible(timeout=12000)
+        mode.click()
+        page.get_by_role("option", name="Nunca realizadas", exact=True).click()
+        gold = page.get_by_role("button", name="30 preguntas · Sin límite con Premium", exact=True)
+        expect(gold).to_be_enabled()
+        expect(hint).to_have_count(0)
+        gold.click()
+        expect(hint).to_be_visible()
+        page.get_by_role("button", name="10", exact=True).click()
+        expect(hint).to_have_count(0)
+        gold.click()
+        expect(hint).to_have_count(0)
+        page.reload()
+        mode.click()
+        page.get_by_role("option", name="Nunca realizadas", exact=True).click()
+        gold.click()
+        expect(hint).to_have_count(0)
+
+        page.goto(origin + "/ajustes")
+        analysis = page.get_by_role("button", name="Ver análisis de simulacros")
+        expect(analysis).to_be_visible(timeout=12000)
+        assert "analysis" not in checks
+        explain = page.get_by_text("Con Premium puedes consultar este análisis.", exact=False)
+        expect(explain).to_have_count(0)
+        analysis.click()
+        expect(page.get_by_text("Tema 1: 3 de 10 incorrectas")).to_be_visible()
+        expect(explain).to_be_visible()
+        page.reload()
+        expect(analysis).to_be_visible(timeout=12000)
+        analysis.click()
+        expect(page.get_by_text("Tema 1: 3 de 10 incorrectas")).to_be_visible()
+        expect(explain).to_have_count(0)
+        assert checks.count("analysis") == 2
+        context.close()
+        print(f"PASS {scenario} ({width}px)")
+        return
     page.goto(origin + "/inicio")
     button = page.get_by_role("link", name="Ver mi resumen")
     if scenario in ("early", "off"):
@@ -146,7 +191,9 @@ with sync_playwright() as pw:
     rows = [row(1, "2026-03-27T18:00Z", 5, 5),
             row(2, "2026-03-28T18:00Z", 10, 0, "simulacro"),
             row(3, "2026-04-03T18:00Z", 120, 0)]
-    if os.environ.get("RECAP_OFF"):
+    if os.environ.get("PREMIUM_DISCOVERY"):
+        run(browser, 390, "2026-04-01T22:00+00:00", [], True, "discovery")
+    elif os.environ.get("RECAP_OFF"):
         run(browser, 390, "2026-04-03T01:00+00:00", rows, False, "off")
     else:
         run(browser, 390, "2026-04-01T12:00+00:00", rows, True, "early")
