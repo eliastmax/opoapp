@@ -1,0 +1,155 @@
+"""Isolated browser check. Requires Playwright and a built, local review app."""
+import base64
+import json
+import os
+import time
+from pathlib import Path
+from datetime import datetime
+from urllib.parse import parse_qs, urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+origin = "http://127.0.0.1:17895"
+backend = "https://kimswvynzehmilqydcgz.supabase.co"
+uid = "10000000-0000-4000-8000-000000000001"
+opp = "10000000-0000-4000-8000-000000000002"
+start = "2026-03-26T14:00:00.000Z"
+expiry = "2026-04-02T14:00:00.000Z"
+exp = int(time.time()) + 86400
+user = dict(id=uid, email="test@example.invalid", email_confirmed_at="2026-01-01",
+            role="authenticated", aud="authenticated", created_at="2026-01-01",
+            app_metadata={}, user_metadata={})
+
+
+def b64(value):
+    return base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("=")
+
+
+token = ".".join([b64({"alg": "HS256", "typ": "JWT"}),
+                  b64(dict(sub=uid, exp=exp, role="authenticated", aud="authenticated")),
+                  "Zml4dHVyZQ"])
+session = dict(access_token=token, refresh_token="fixture-only", token_type="bearer",
+               expires_at=exp, expires_in=86400, user=user)
+
+
+def row(n, end, correct, wrong, kind="nuevas"):
+    return dict(id=str(n), fecha_inicio=start, fecha_finalizacion=end,
+                aciertos=correct, fallos=wrong, tipo=kind)
+
+
+def run(browser, width, now, rows, active, scenario):
+    checks = []
+    forbidden = []
+    context = browser.new_context(viewport={"width": width, "height": 844},
+                                  is_mobile=True, has_touch=True, reduced_motion="no-preference" if scenario == "partial" else "reduce")
+    context.add_init_script(
+        "if(location.origin===" + json.dumps(origin) +
+        ") localStorage.setItem('sb-kimswvynzehmilqydcgz-auth-token'," +
+        json.dumps(json.dumps(session)) + ")"
+    )
+
+    def route(request):
+        req = request.request
+        if req.url.startswith(origin + "/"):
+            return request.continue_()
+        if not req.url.startswith(backend + "/"):
+            forbidden.append(req.url)
+            return request.abort()
+        url = urlsplit(req.url)
+        path = url.path.rsplit("/", 1)[-1]
+        q = parse_qs(url.query)
+        headers = {"access-control-allow-origin": origin,
+                   "access-control-allow-methods": "GET,POST,OPTIONS",
+                   "access-control-allow-headers": "authorization,apikey,content-type,x-client-info,accept-profile,content-profile"}
+
+        def respond(body, status=200):
+            request.fulfill(status=status, headers=headers, json=body)
+
+        if req.method == "OPTIONS":
+            return request.fulfill(status=204, headers=headers)
+        if path == "user":
+            return respond(user)
+        if path == "profiles":
+            return respond([dict(id=uid, active_opposition_id=opp, nombre="Persona de prueba")])
+        if path == "oppositions":
+            return respond([dict(id=opp, code="auxiliar-administrativo-sms", name="Auxiliar SMS")])
+        if path == "product_tour_states":
+            return respond([dict(user_id=uid, completed_at="2026-01-01", completion_kind="completed")])
+        if path == "eli25_get_premium_trial":
+            checks.append("window")
+            return respond([dict(can_start=False, is_active=active, started_at=start, expires_at=expiry)])
+        if path == "tests" and "fecha_inicio" in q and "fecha_finalizacion" in q:
+            assert q["user_id"] == ["eq." + uid] and q["opposition_id"] == ["eq." + opp]
+            assert q["completado"] == ["eq.true"] and q["fecha_inicio"] == ["gte." + start]
+            expected_cutoff = expiry if not active else "2026-04-01T22:00:00.000Z"
+            assert q["fecha_finalizacion"] == ["lte." + expected_cutoff]
+            checks.append("activity")
+            return respond(rows)
+        if req.method not in ["GET", "HEAD"] and not url.path.startswith("/rest/v1/rpc/"):
+            forbidden.append(url.path)
+        return respond([])
+
+    context.route("**/*", route)
+    page = context.new_page()
+    page.clock.set_fixed_time(datetime.fromisoformat(now))
+    page.goto(origin + "/inicio")
+    button = page.get_by_role("link", name="Ver mi resumen")
+    if scenario in ("early", "off"):
+        expect(page.get_by_role("heading", name="Hola, Persona")).to_be_visible(timeout=12000)
+        if scenario == "early":
+            assert "window" in checks
+        else:
+            assert checks == []
+        expect(button).to_have_count(0)
+    else:
+        expect(button).to_be_visible(timeout=12000)
+        assert "activity" not in checks
+        button.click()
+        if not rows:
+            expect(page.get_by_role("heading", name="Aún queda temario por estrenar.")).to_be_visible()
+            page.get_by_role("button", name="Omitir resumen").click()
+        else:
+            expect(page.get_by_role("heading", name="20 preguntas respondidas")).to_be_visible()
+            motion = page.locator(".premium-recap-slide").evaluate("(e) => getComputedStyle(e).animationName")
+            assert motion == ("premium-recap-appear" if active else "none")
+            shots = os.environ.get("RECAP_SHOTS")
+            if shots:
+                Path(shots).mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(Path(shots) / f"{scenario}-answers.png"), animations="disabled")
+            if active:
+                expect(page.get_by_text("Tu prueba sigue activa.", exact=False)).to_be_visible()
+            page.get_by_role("button", name="Siguiente").click()
+            expect(page.get_by_role("heading", name="2 días de estudio")).to_be_visible()
+            page.get_by_role("button", name="Atrás").click()
+            expect(page.get_by_role("heading", name="20 preguntas respondidas")).to_be_visible()
+            page.get_by_role("button", name="Siguiente").click()
+            page.get_by_role("button", name="Siguiente").click()
+            expect(page.get_by_role("heading", name="1 simulacro completado")).to_be_visible()
+            page.get_by_role("button", name="Siguiente").click()
+            expect(page.get_by_role("heading", name="Pero nuestra intención sigue siendo perderte como cliente.")).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            if shots:
+                page.screenshot(path=str(Path(shots) / f"{scenario}-plans.png"), animations="disabled", full_page=True)
+            page.get_by_role("button", name="Volver a Hoy" if active else "Continuar gratis").click()
+        assert "activity" in checks
+        expect(page).to_have_url(origin + "/inicio")
+        page.reload()
+        expect(page.get_by_role("heading", name="Hola, Persona")).to_be_visible(timeout=12000)
+        expect(button).to_have_count(0)
+    assert not [item for item in forbidden if not item.startswith("https://fonts.")], forbidden
+    context.close()
+    print(f"PASS {scenario} ({width}px)")
+
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"), args=["--no-sandbox"])
+    rows = [row(1, "2026-03-27T18:00Z", 5, 5),
+            row(2, "2026-03-28T18:00Z", 10, 0, "simulacro"),
+            row(3, "2026-04-03T18:00Z", 120, 0)]
+    if os.environ.get("RECAP_OFF"):
+        run(browser, 390, "2026-04-03T01:00+00:00", rows, False, "off")
+    else:
+        run(browser, 390, "2026-04-01T12:00+00:00", rows, True, "early")
+        run(browser, 390, "2026-04-01T22:00+00:00", rows, True, "partial")
+        run(browser, 320, "2026-04-03T01:00+00:00", rows, False, "expired")
+        run(browser, 390, "2026-04-03T01:00+00:00", [], False, "inactive")

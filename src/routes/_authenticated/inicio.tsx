@@ -23,6 +23,7 @@ import {
   trainingCard,
 } from "@/components/training-visuals";
 import { WeeklyTestsFirstRecap } from "@/components/weekly-tests-first-recap";
+import { usePremiumRecapOffer } from "@/hooks/use-premium-recap";
 import { useActiveOpposition } from "@/hooks/use-active-opposition";
 import {
   useConceptTraining,
@@ -42,6 +43,10 @@ function InicioPage() {
   const navigate = useNavigate();
   const opposition = useActiveOpposition();
   const oppositionId = opposition.data?.id;
+  const recap = usePremiumRecapOffer(
+    user.id,
+    opposition.data?.code === "auxiliar-administrativo-sms" && !!user.email_confirmed_at,
+  );
   const progress = useTrainingProgress(user.id, oppositionId);
   const activity = useTrainingActivity(user.id, oppositionId);
   const training = useConceptTraining();
@@ -180,6 +185,18 @@ function InicioPage() {
           action="Configurar test"
           onAction={() => navigate({ to: "/crear" })}
         />
+      )}
+
+      {recap.show && !loading && !error && (
+        <aside className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7C47E] bg-[#FBF0D8] px-4 py-2 text-[#252044]" aria-label="Resumen de Premium">
+          <div>
+            <p className="text-sm font-semibold">Tu semana en OpoNexus</p>
+            <p className="text-xs">Mira cómo has preparado la oposición estos días.</p>
+          </div>
+          <Button variant="link" asChild className="h-11 px-2 text-[#6134CA]">
+            <Link to="/resumen-premium">Ver mi resumen</Link>
+          </Button>
+        </aside>
       )}
 
       {oppositionId && !error && (

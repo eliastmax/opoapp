@@ -29,7 +29,8 @@ function AuthLayout() {
     pathname.startsWith("/test/") ||
     pathname.startsWith("/sesion") ||
     pathname.startsWith("/estudiar/") ||
-    pathname.startsWith("/recordar/");
+    pathname.startsWith("/recordar/") ||
+    pathname === "/resumen-premium";
   const pageTourTarget = pathname === "/crear" ? "practice-builder" : null;
 
   return (

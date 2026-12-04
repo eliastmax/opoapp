@@ -16,6 +16,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRecoveryRouteImport } from './routes/auth_.recovery'
 import { Route as AuthenticatedSimulacroRouteImport } from './routes/_authenticated/simulacro'
 import { Route as AuthenticatedSesionRouteImport } from './routes/_authenticated/sesion'
+import { Route as AuthenticatedResumenPremiumRouteImport } from './routes/_authenticated/resumen-premium'
 import { Route as AuthenticatedProgresoRouteImport } from './routes/_authenticated/progreso'
 import { Route as AuthenticatedPreparacionRouteImport } from './routes/_authenticated/preparacion'
 import { Route as AuthenticatedPreguntasRouteImport } from './routes/_authenticated/preguntas'
@@ -64,6 +65,12 @@ const AuthenticatedSesionRoute = AuthenticatedSesionRouteImport.update({
   path: '/sesion',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedResumenPremiumRoute =
+  AuthenticatedResumenPremiumRouteImport.update({
+    id: '/resumen-premium',
+    path: '/resumen-premium',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedProgresoRoute = AuthenticatedProgresoRouteImport.update({
   id: '/progreso',
   path: '/progreso',
@@ -147,6 +154,7 @@ export interface FileRoutesByFullPath {
   '/preguntas': typeof AuthenticatedPreguntasRoute
   '/preparacion': typeof AuthenticatedPreparacionRoute
   '/progreso': typeof AuthenticatedProgresoRoute
+  '/resumen-premium': typeof AuthenticatedResumenPremiumRoute
   '/sesion': typeof AuthenticatedSesionRoute
   '/simulacro': typeof AuthenticatedSimulacroRoute
   '/auth/recovery': typeof AuthRecoveryRoute
@@ -168,6 +176,7 @@ export interface FileRoutesByTo {
   '/preguntas': typeof AuthenticatedPreguntasRoute
   '/preparacion': typeof AuthenticatedPreparacionRoute
   '/progreso': typeof AuthenticatedProgresoRoute
+  '/resumen-premium': typeof AuthenticatedResumenPremiumRoute
   '/sesion': typeof AuthenticatedSesionRoute
   '/simulacro': typeof AuthenticatedSimulacroRoute
   '/auth/recovery': typeof AuthRecoveryRoute
@@ -191,6 +200,7 @@ export interface FileRoutesById {
   '/_authenticated/preguntas': typeof AuthenticatedPreguntasRoute
   '/_authenticated/preparacion': typeof AuthenticatedPreparacionRoute
   '/_authenticated/progreso': typeof AuthenticatedProgresoRoute
+  '/_authenticated/resumen-premium': typeof AuthenticatedResumenPremiumRoute
   '/_authenticated/sesion': typeof AuthenticatedSesionRoute
   '/_authenticated/simulacro': typeof AuthenticatedSimulacroRoute
   '/auth_/recovery': typeof AuthRecoveryRoute
@@ -214,6 +224,7 @@ export interface FileRouteTypes {
     | '/preguntas'
     | '/preparacion'
     | '/progreso'
+    | '/resumen-premium'
     | '/sesion'
     | '/simulacro'
     | '/auth/recovery'
@@ -235,6 +246,7 @@ export interface FileRouteTypes {
     | '/preguntas'
     | '/preparacion'
     | '/progreso'
+    | '/resumen-premium'
     | '/sesion'
     | '/simulacro'
     | '/auth/recovery'
@@ -257,6 +269,7 @@ export interface FileRouteTypes {
     | '/_authenticated/preguntas'
     | '/_authenticated/preparacion'
     | '/_authenticated/progreso'
+    | '/_authenticated/resumen-premium'
     | '/_authenticated/sesion'
     | '/_authenticated/simulacro'
     | '/auth_/recovery'
@@ -323,6 +336,13 @@ declare module '@tanstack/react-router' {
       path: '/sesion'
       fullPath: '/sesion'
       preLoaderRoute: typeof AuthenticatedSesionRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/resumen-premium': {
+      id: '/_authenticated/resumen-premium'
+      path: '/resumen-premium'
+      fullPath: '/resumen-premium'
+      preLoaderRoute: typeof AuthenticatedResumenPremiumRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/progreso': {
@@ -429,6 +449,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPreguntasRoute: typeof AuthenticatedPreguntasRoute
   AuthenticatedPreparacionRoute: typeof AuthenticatedPreparacionRoute
   AuthenticatedProgresoRoute: typeof AuthenticatedProgresoRoute
+  AuthenticatedResumenPremiumRoute: typeof AuthenticatedResumenPremiumRoute
   AuthenticatedSesionRoute: typeof AuthenticatedSesionRoute
   AuthenticatedSimulacroRoute: typeof AuthenticatedSimulacroRoute
   AuthenticatedEstudiarUnitIdRoute: typeof AuthenticatedEstudiarUnitIdRoute
@@ -447,6 +468,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPreguntasRoute: AuthenticatedPreguntasRoute,
   AuthenticatedPreparacionRoute: AuthenticatedPreparacionRoute,
   AuthenticatedProgresoRoute: AuthenticatedProgresoRoute,
+  AuthenticatedResumenPremiumRoute: AuthenticatedResumenPremiumRoute,
   AuthenticatedSesionRoute: AuthenticatedSesionRoute,
   AuthenticatedSimulacroRoute: AuthenticatedSimulacroRoute,
   AuthenticatedEstudiarUnitIdRoute: AuthenticatedEstudiarUnitIdRoute,
