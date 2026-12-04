@@ -43,6 +43,7 @@ integrated = os.environ.get("REVIEW_AUTHENTICATED_JOURNEY") == "1"
 now = datetime.now(timezone.utc)
 stamp = lambda value: value.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 history_id = uuid(800)
+later_id = uuid(801)
 history_row = dict(id=history_id, user_id=uid, opposition_id=opp, tipo="nuevas",
                    numero_preguntas=5, aciertos=3, fallos=2, sin_responder=0, porcentaje=60,
                    completado=True, fecha_inicio=stamp(now-timedelta(hours=2)),
@@ -121,6 +122,10 @@ def fixture(route):
             if query.get("completado") == ["eq.false"]:
                 return out([])
             return out([history_row])
+        if name == "get_my_completed_test_result":
+            requested=req.post_data_json["p_test_id"]
+            assert requested in (history_id,later_id)
+            return out(dict(test=dict(history_row,id=requested),answers=[],selection=[]))
         if name == "get_my_tests_first_concept_progress":
             seen.add("concept progress")
             return out([dict(concept_id=uuid(850), topic_number=1, topic_id=topics[0]["id"],
@@ -175,7 +180,25 @@ with sync_playwright() as pw:
         expect(page.get_by_text("Activa hasta el",exact=False)).to_be_visible()
         nav("Hoy","/inicio")
         expect(evaluation.get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
+        if os.environ.get("CHECK_FIRST_RESULT_INVITE") == "1":
+            invite=page.get_by_role("complementary",name="Personalización después de entrenar")
+            page.goto(origin+"/resultados/"+later_id)
+            expect(page.get_by_text("Entrenamiento completado",exact=True)).to_be_visible()
+            expect(invite).to_have_count(0)
+            page.goto(origin+"/resultados/"+history_id)
+            expect(invite.get_by_role("link",name="Activar personalización máxima")).to_be_visible()
+            expect(invite.get_by_role("link",name="Activar personalización máxima")).to_have_attribute("href","/personalizacion")
+            invite.get_by_role("button",name="Ahora no, prefiero seguir estudiando").click()
+            expect(invite).to_have_count(0)
+            page.reload()
+            expect(page.get_by_text("Entrenamiento completado",exact=True)).to_be_visible()
+            expect(invite).to_have_count(0)
+            nav("Hoy","/inicio")
+            expect(page.get_by_role("link",name="Personalización máxima")).to_be_visible()
+            print("PASS: optional first-result personalization once, without changing trial or progress.")
         assert not saved and not unexpected and seen == {"guest history","tests","concept progress","trial"}
+        ctx.unroute_all(behavior="wait")
+        ctx.close()
         print("PASS: one synthetic account across Hoy, Entrenar, Progreso, Historial, Personalización and Premium.")
         raise SystemExit(0)
 

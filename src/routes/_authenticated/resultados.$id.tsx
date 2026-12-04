@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
+import { PersonalizationStarterInvite } from "@/components/personalization-starter-invite";
+import { personalizationReviewEnabled } from "@/lib/personalization-review";
 import { PremiumRecapInvite } from "@/components/premium-recap-invite";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -586,6 +588,15 @@ function ResultadosPage() {
       {!search.block && user.email_confirmed_at && !user.is_anonymous &&
         opposition.data?.code === "auxiliar-administrativo-sms" && (
           <PremiumRecapInvite userId={user.id} />
+        )}
+      {personalizationReviewEnabled && !search.block && user.email_confirmed_at && !user.is_anonymous &&
+        t.user_id === user.id && t.opposition_id === opposition.data?.id &&
+        opposition.data?.code === "auxiliar-administrativo-sms" && t.completado &&
+        t.tipo !== "v4_concept_check" && t.aciertos + t.fallos > 0 && (
+          <PersonalizationStarterInvite
+            key={`${user.id}:${t.opposition_id}:${t.id}`}
+            userId={user.id} oppositionId={t.opposition_id} trainingId={t.id}
+          />
         )}
 
       <section className={cn(trainingCard, "space-y-3 p-4")} aria-labelledby="next-objective">
