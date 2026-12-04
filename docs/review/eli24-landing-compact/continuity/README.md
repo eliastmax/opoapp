@@ -71,3 +71,24 @@ La interfaz, el servidor Netlify y los SQL salen del mismo árbol. El servidor u
 Desde un escritorio gráfico con las dependencias de este ensayo ya disponibles, ejecuta el mismo comando con `ELI24_REVIEW_INTERACTIVE=1`. Chromium abre la copia local en un perfil temporal. Tras preparar la cuenta ficticia mediante el recorrido anterior, se queda en **Hoy** para navegar por las pantallas autenticadas. Cierra la pestaña para finalizar y eliminar la base desechable. La alternativa sin escritorio es el recorrido automatizado, sin la opción interactiva.
 
 La cuenta parte de una evaluación ficticia guardada de 7/10, sin Premium activo. Esta sesión permite revisar la interfaz y la continuidad; no valida un correo, un cobro ni una prueba real de Premium. No copies el enlace local a un navegador normal: el aislamiento está en el contexto de Chromium que abre el ejecutor y que redirige únicamente al servidor local; también bloquea los service workers. No se debe publicar la compilación ni el servidor de ensayo.
+
+### Windows con Docker Desktop ya disponible
+
+Usa una copia separada del repositorio. Requisitos probados: Windows x64, PowerShell, Node 24, Chrome, OpenSSL de Git para Windows, Python 3.12 y Docker Desktop en modo Linux con la imagen local `postgres:17.12-bookworm`. El ejecutor no descarga imágenes, no configura Docker y no usa WSL directamente. El módulo `pg` y Playwright se alojan solo en la copia de revisión, sin instalar otro navegador:
+
+```powershell
+bun install --frozen-lockfile --ignore-scripts
+python -m pip install --target .review-python 'playwright==1.56.0'
+New-Item -ItemType Directory -Path .review-node
+Push-Location .review-node
+try {
+  Set-Content -LiteralPath package.json -Value '{"name":"oponexus-review-local","private":true}'
+  bun add 'pg@8.16.3' --exact --ignore-scripts
+} finally {
+  Pop-Location
+}
+& .\docs\review\eli24-landing-compact\continuity\run-unified-local-review-windows.ps1 -BuildOnly
+& .\docs\review\eli24-landing-compact\continuity\run-unified-local-review-windows.ps1
+```
+
+Para comprobar en modo automático sobre la compilación ya hecha, usa `-VerifyOnly`. El modo gráfico deja Hoy abierto con una cuenta ficticia. El contenedor nuevo tiene un nombre aleatorio, no monta datos del equipo, solo publica PostgreSQL en 127.0.0.1 y se elimina al cerrar normalmente la revisión. No abras otra sesión de ensayo mientras la primera esté en marcha. No se toca la aplicación publicada, los cobros ni el banco real.

@@ -8,7 +8,13 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 const support = createRequire(pathToFileURL(join(process.env.ELI25_PG_TEST_DEPS, "package.json")));
-const {default:EmbeddedPostgres} = await import(pathToFileURL(support.resolve("embedded-postgres")));
+const useWindowsDocker = process.env.ELI24_WINDOWS_DOCKER === "1";
+if (useWindowsDocker && (process.platform !== "win32" || process.env.ELI24_FULLLOCAL !== "1")) {
+  throw Error("El adaptador Docker solo admite la revisión integrada local en Windows.");
+}
+const {default:EmbeddedPostgres} = await (useWindowsDocker
+  ? import("./docker-review-fixture.mjs")
+  : import(pathToFileURL(support.resolve("embedded-postgres"))));
 const tmp = await mkdtemp(join(tmpdir(),"eli24-guest-db-"));
 const cluster = new EmbeddedPostgres({databaseDir:join(tmp,"pg"),user:"postgres",
   password:randomBytes(24).toString("base64url"), port:17942, persistent:false, autoRehydrateSymlinks:true,
@@ -59,7 +65,7 @@ try {
   console.log("PostgreSQL "+version.rows[0].server_version);
   await owner.query(await readFile(new URL("./fixture-base.sql",import.meta.url),"utf8"));
   const v6 = await readFile(new URL("../../../../supabase/migrations/20261201161814_eli102_auxiliar_v6_catalog_release.sql",import.meta.url),"utf8");
-  const v6Ddl = v6.match(/CREATE TABLE catalog_maintenance_private\.auxiliar_v6_release \([\s\S]*?(?=\nCREATE FUNCTION catalog_maintenance_private\.v6_catalog_fields)/)?.[0];
+  const v6Ddl = v6.replace(/\r\n/g,"\n").match(/CREATE TABLE catalog_maintenance_private\.auxiliar_v6_release \([\s\S]*?(?=\nCREATE FUNCTION catalog_maintenance_private\.v6_catalog_fields)/)?.[0];
   assert.ok(v6Ddl,"Exact V6 table definitions and grants from the migration required");
   await owner.query(v6Ddl);
   await owner.query("INSERT INTO public.oppositions(id,code) VALUES($1,'auxiliar-administrativo-sms'),($2,'other-catalog')",[aux,otherCatalog]);
