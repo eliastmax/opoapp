@@ -25,3 +25,7 @@ Se corrigió un estado contradictorio detectado en la primera grabación: cuando
 ## Continuidad visual del registro
 
 El formulario reutiliza la marca de la portada y muestra la continuidad solo en el alta procedente de la evaluación. No cambia la confirmación, las condiciones legales ni las reglas de guardado. Para comprobar alta normal y desde evaluación, entrada y recuperación, sirve la misma compilación con `node docs/review/eli25-premium-recap/serve-netlify-review.mjs "$PWD"` y ejecuta `ELI24_CHROMIUM=<binario local> python docs/review/eli24-landing-compact/continuity/check-auth-identity.py` desde la raíz. Verifica los tres tamaños, foco visible, CTA Digital Violet y ausencia de desbordamiento en alta. No envía correos.
+
+## Separación de datos de dos cuentas
+
+Ejecutar el mismo script de PostgreSQL con `--account-isolation` (sin compilar ni abrir el navegador). Monta en PostgreSQL desechable las políticas SQL del repositorio para el historial de tests y la personalización, más el contrato de evaluación de revisión. Cada cuenta ficticia del mismo catálogo obtiene solo sus propios datos, y el guardado de una valoración no altera la de la otra. Se comprueba que las cuentas no tienen acceso directo al almacenamiento privado de evaluaciones y que el servicio de revisión devuelve solo el historial del titular autenticado. No acredita configuración de producción ni cambia permisos de despliegue.

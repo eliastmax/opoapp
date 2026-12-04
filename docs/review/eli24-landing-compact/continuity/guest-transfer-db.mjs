@@ -80,17 +80,22 @@ try {
   await owner.query("INSERT INTO catalog_maintenance_private.auxiliar_v6_release VALUES($1,NULL)",[release]);
   const migration = new URL("./fixture-schema.sql",import.meta.url);
   await owner.query(await readFile(migration,"utf8"));
-  const levels=["facil","facil","facil","facil","medio","medio","medio","medio","medio","medio","dificil","dificil","dificil"];
-  for(let i=0;i<levels.length;i++) await addQuestion(topic,i+1,levels[i],i);
-  const fixture=await import("./guest-transfer-server.ts");
-  const keyPath = join(tmp, "loopback-key.pem"), certPath = join(tmp, "loopback-cert.pem");
-  execFileSync("openssl", ["req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", keyPath,
-    "-out", certPath, "-days", "1", "-subj", "/CN=127.0.0.1"], {stdio: "ignore"});
-  await fixture.runBrowserFixture({cluster,owner,topic,keyPath,certPath});
-  for (const table of ["public.tests","public.test_answers","public.premium_trial"]) {
-    assert.equal((await owner.query("SELECT count(*)::int AS c FROM "+table)).rows[0].c,0);
+  if (process.argv.includes("--account-isolation")) {
+    const {checkAccountIsolation} = await import("./check-account-isolation.mjs");
+    await checkAccountIsolation({owner,cluster,aux,topic,users:[user,another],withService,guest});
+  } else {
+    const levels=["facil","facil","facil","facil","medio","medio","medio","medio","medio","medio","dificil","dificil","dificil"];
+    for(let i=0;i<levels.length;i++) await addQuestion(topic,i+1,levels[i],i);
+    const fixture=await import("./guest-transfer-server.ts");
+    const keyPath = join(tmp, "loopback-key.pem"), certPath = join(tmp, "loopback-cert.pem");
+    execFileSync("openssl", ["req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", keyPath,
+      "-out", certPath, "-days", "1", "-subj", "/CN=127.0.0.1"], {stdio: "ignore"});
+    await fixture.runBrowserFixture({cluster,owner,topic,keyPath,certPath});
+    for (const table of ["public.tests","public.test_answers","public.premium_trial"]) {
+      assert.equal((await owner.query("SELECT count(*)::int AS c FROM "+table)).rows[0].c,0);
+    }
+    console.log("PASS PostgreSQL: la transferencia no creó un test autenticado ni activó Premium.");
   }
-  console.log("PASS PostgreSQL: la transferencia no creó un test autenticado ni activó Premium.");
 } finally {
   if(owner) await owner.end();
   if(started) await cluster.stop();
