@@ -35,3 +35,6 @@ dist-ssr
 /private-artifacts/eli44/
 /ELI44_T11_PREWRITE_SNAPSHOT.json
 /ELI44_T11_HARDENING_PACKAGE_V5.json
+
+# Generated legal release input; never commit personal data.
+/src/server-data/eli23-approved.generated.json
