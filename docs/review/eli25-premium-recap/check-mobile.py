@@ -93,6 +93,8 @@ def run(browser, width, now, rows, active, scenario):
             return respond([dict(topic_number=1, answered=10, mistakes=3)])
         if path == "eli25_get_premium_trial":
             checks.append("window")
+            if scenario in ("first_offer", "first_off"):
+                return respond([dict(can_start=scenario == "first_offer", is_active=False, started_at=None, expires_at=None)])
             return respond([dict(can_start=False, is_active=active, started_at=start, expires_at=expiry)])
         if path == "tests" and "fecha_inicio" in q and "fecha_finalizacion" in q:
             assert q["user_id"] == ["eq." + uid] and q["opposition_id"] == ["eq." + opp]
@@ -181,6 +183,28 @@ def run(browser, width, now, rows, active, scenario):
         context.close()
         print(f"PASS {scenario} ({width}px)")
         return
+    if scenario in ("first_offer", "first_off"):
+        with page.expect_response(
+            lambda response: response.url.endswith("eli25_get_premium_trial") and
+            response.request.method == "POST", timeout=12000
+        ):
+            page.goto(origin + "/crear?review=dudas")
+        mode = page.get_by_role("combobox")
+        expect(mode).to_be_visible(timeout=12000)
+        mode.click()
+        page.get_by_role("option", name="Nunca realizadas", exact=True).click()
+        hint = page.get_by_text("Tus 7 días Premium empiezan", exact=False)
+        if scenario == "first_offer":
+            expect(hint).to_be_visible()
+            page.get_by_role("button", name="30", exact=True).click()
+            expect(page.get_by_text("¿Nos quedamos cortos?", exact=True)).to_have_count(0)
+            expect(page.get_by_text("Te quedan 8 preguntas nuevas hoy.", exact=True)).to_have_count(0)
+        else:
+            expect(page.get_by_text("Te quedan 8 preguntas nuevas hoy.", exact=True)).to_be_visible()
+            expect(hint).to_have_count(0)
+        context.close()
+        print(f"PASS {scenario} ({width}px)")
+        return
     if scenario == "results":
         page.goto(origin + "/resultados/" + test_id + "?block=guided")
         expect(page.get_by_role("heading", name="Resultados")).to_be_visible(timeout=12000)
@@ -255,7 +279,10 @@ with sync_playwright() as pw:
     rows = [row(1, "2026-03-27T18:00Z", 5, 5),
             row(2, "2026-03-28T18:00Z", 10, 0, "simulacro"),
             row(3, "2026-04-03T18:00Z", 120, 0)]
-    if os.environ.get("RECAP_RESULTS"):
+    if os.environ.get("PREMIUM_FIRST_OFFER"):
+        run(browser, 390, "2026-04-03T01:00+00:00", [], False, "first_offer")
+        run(browser, 390, "2026-04-03T01:00+00:00", [], False, "first_off")
+    elif os.environ.get("RECAP_RESULTS"):
         run(browser, 390, "2026-04-03T01:00+00:00", rows, False, "results")
         run(browser, 390, "2026-04-03T01:00+00:00", rows, False, "anonymous")
     elif os.environ.get("PREMIUM_TRANSITION"):

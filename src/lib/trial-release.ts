@@ -13,7 +13,7 @@ export function isTrialReleaseBuild(flag: unknown, backend: unknown): boolean {
     backend.replace(/\/$/, "") === "https://kimswvynzehmilqydcgz.supabase.co";
 }
 
-function parseTrialReleaseState(data: unknown): TrialReleaseState | null {
+export function parseTrialReleaseState(data: unknown): TrialReleaseState | null {
   if (!Array.isArray(data) || data.length !== 1) return null;
   const row: unknown = data[0];
   if (!row || typeof row !== "object") return null;

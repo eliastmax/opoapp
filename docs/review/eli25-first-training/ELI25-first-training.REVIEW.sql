@@ -1,23 +1,13 @@
 -- Install after ELI25-trial-contract.REVIEW.sql in the isolated review database only.
 BEGIN;
 
-CREATE TABLE oponexus_trial.first_training_rollout (
-  singleton boolean PRIMARY KEY CHECK (singleton),
-  enabled boolean NOT NULL DEFAULT false
-);
-INSERT INTO oponexus_trial.first_training_rollout(singleton, enabled) VALUES (true, false);
-ALTER TABLE oponexus_trial.first_training_rollout ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON oponexus_trial.first_training_rollout FROM PUBLIC, anon, authenticated, service_role;
-
 CREATE FUNCTION oponexus_trial.activate_on_first_practice()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   learner uuid := auth.uid();
   started timestamptz;
 BEGIN
-  IF learner IS NULL OR NOT EXISTS (
-    SELECT FROM oponexus_trial.first_training_rollout WHERE singleton AND enabled
-  ) THEN RETURN NULL; END IF;
+  IF learner IS NULL OR NOT oponexus_trial.first_training_is_enabled() THEN RETURN NULL; END IF;
   IF NOT oponexus_trial.eligible() THEN RETURN NULL; END IF;
 
   -- Only a complete, unanswered allocation for a real, user-started training

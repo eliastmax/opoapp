@@ -271,7 +271,7 @@ try {
     started_at: null,
     expires_at: null,
     is_active: false,
-    can_start: true,
+    can_start: false,
   });
   await manual(disabled, id(200), qs.slice(0, 3));
   assert.equal((await state(disabled)).started_at, null);
@@ -309,6 +309,7 @@ try {
   );
 
   await owner.query("UPDATE oponexus_trial.first_training_rollout SET enabled=true");
+  assert.equal((await state(c)).can_start, true);
   await c.query("INSERT INTO public.guest_evaluation_imports(user_id) VALUES($1)", [mixed]);
   await header(c, mixed, id(204), "nuevas", 2); // header alone
   assert.equal((await state(c)).started_at, null);

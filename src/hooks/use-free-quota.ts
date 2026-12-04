@@ -28,8 +28,8 @@ export function useFreeQuota(userId: string, eligible: boolean) {
     },
   });
   const grantedUnlimited = query.data?.quota?.remaining === null;
-  const trial = usePremiumTrialWindow(userId, enabled && eligible && grantedUnlimited);
-  const expiresAt = trial.isError ? null : (trial.data?.expiresAt ?? null);
+  const trial = usePremiumTrialWindow(userId, enabled && eligible && !!query.data?.quota);
+  const expiresAt = trial.isError ? null : (trial.data?.window?.expiresAt ?? null);
   const refetch = query.refetch;
   const refreshed = useRef<string | null>(null);
   const [, tick] = useState(0);
@@ -70,5 +70,10 @@ export function useFreeQuota(userId: string, eligible: boolean) {
     )
       ? query.data?.quota
       : undefined;
-  return { ...query, data };
+  return {
+    ...query,
+    data,
+    canStartTrial:
+      enabled && eligible && !trial.isError && trial.data?.canStart === true && !grantedUnlimited,
+  };
 }

@@ -201,6 +201,8 @@ function CrearPage({
   const canStart = hasContent;
   const scope = JSON.stringify([contentScope, selectedTopicIds, subtopicIds, selectedStage, modalidad, cantidad]);
   const serverRejectedSelection = rejectionStillApplies(quotaRejection, scope, availableQuota);
+  const startsTrial = quota.canStartTrial && availableQuota !== null && !serverRejectedSelection;
+
   const shouldShowQuotaWarning = balance !== null && (serverRejectedSelection ||
     quotaWarning(modalidad, cantidad, availableQuota));
   const minForScope = contentScope === "tema" ? 1 : Math.max(1, selectedTopicIds.length);
@@ -922,7 +924,7 @@ function CrearPage({
           <Label>Nº de preguntas</Label>
           <div className="grid grid-cols-5 gap-2">
             {CANTIDADES.map((n) => {
-              const gold = quotaWarning(modalidad, n, availableQuota);
+              const gold = !startsTrial && quotaWarning(modalidad, n, availableQuota);
               const active = cantidad === n;
               return (
                 <button
@@ -952,7 +954,12 @@ function CrearPage({
               El dorado marca una ventaja de Premium: no tienes límite diario de preguntas nuevas.
             </p>
           )}
-          {balance !== null && availableQuota && (
+          {startsTrial && (
+            <p className="text-sm text-muted-foreground" role="status">
+              Tus 7 días Premium empiezan al iniciar este entrenamiento. Sin tarjeta ni cobros automáticos.
+            </p>
+          )}
+          {!startsTrial && balance !== null && availableQuota && (
             <div className="space-y-2" role="status" aria-live="polite">
               <p className="text-sm text-muted-foreground">
                 {balance === 0

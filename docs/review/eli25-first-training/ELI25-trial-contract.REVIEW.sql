@@ -37,6 +37,21 @@ AS $function$
   );
 $function$;
 
+CREATE TABLE oponexus_trial.first_training_rollout (
+  singleton boolean PRIMARY KEY CHECK (singleton),
+  enabled boolean NOT NULL DEFAULT false
+);
+INSERT INTO oponexus_trial.first_training_rollout(singleton, enabled) VALUES (true, false);
+ALTER TABLE oponexus_trial.first_training_rollout ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON oponexus_trial.first_training_rollout FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION oponexus_trial.first_training_is_enabled()
+RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT COALESCE((SELECT enabled FROM oponexus_trial.first_training_rollout WHERE singleton), false)
+$$;
+REVOKE ALL ON FUNCTION oponexus_trial.first_training_is_enabled()
+  FROM PUBLIC, anon, authenticated, service_role;
+
 CREATE FUNCTION oponexus_trial.read_state()
 RETURNS TABLE (started_at timestamptz, expires_at timestamptz, is_active boolean, can_start boolean)
 LANGUAGE sql STABLE SECURITY DEFINER
@@ -44,7 +59,7 @@ SET search_path = pg_catalog
 AS $function$
   SELECT activation.started_at, activation.expires_at,
     COALESCE(activation.started_at <= statement_timestamp() AND statement_timestamp() < activation.expires_at, false),
-    activation.user_id IS NULL
+    activation.user_id IS NULL AND oponexus_trial.first_training_is_enabled()
   FROM (SELECT auth.uid() AS user_id) AS caller
   LEFT JOIN oponexus_trial.activations AS activation ON activation.user_id = caller.user_id
   WHERE caller.user_id IS NOT NULL AND oponexus_trial.eligible();

@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { isTrialReleaseBuild, type TrialReleaseRpc } from "@/lib/trial-release";
+import {
+  isTrialReleaseBuild,
+  parseTrialReleaseState,
+  type TrialReleaseRpc,
+} from "@/lib/trial-release";
 import {
   buildPremiumRecap,
   parsePremiumTrialWindow,
@@ -25,14 +29,17 @@ export function usePremiumTrialWindow(userId: string, enabled: boolean) {
     queryFn: async () => {
       const result = await api.rpc("eli25_get_premium_trial");
       if (result.error) throw result.error;
-      return parsePremiumTrialWindow(result.data);
+      return {
+        window: parsePremiumTrialWindow(result.data),
+        canStart: parseTrialReleaseState(result.data)?.kind === "available",
+      };
     },
   });
 }
 
 export function usePremiumRecapOffer(userId: string, enabled: boolean) {
   const trial = usePremiumTrialWindow(userId, enabled);
-  const window = enabled && premiumRecapEnabled && !trial.isError ? trial.data : null;
+  const window = enabled && premiumRecapEnabled && !trial.isError ? trial.data?.window : null;
   const key = window ? premiumRecapSeenKey(userId, window) : null;
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const [, tick] = useState(0);

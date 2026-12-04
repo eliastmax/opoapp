@@ -13,3 +13,9 @@ Ejecutar `ELI25_PG_TEST_DEPS=<directorio local con embedded-postgres y pg> node 
 Cubierto: instalación apagada, sin API de activación directa, acceso por cuenta, usuarios no confirmados o anónimos, oposición distinta, importación de evaluación, cabecera o lote parcial, solicitud inválida, rollback, primer lote manual de 31, reintento, carreras, análisis aislado y retorno a cupo Free tras vencimiento sin reactivar la prueba.
 
 **No desplegar.** Falta validar en la copia final y con permisos reales de ensayo: orden de instalación y coexistencia con cualquier función ya desplegada, navegador con Supabase de prueba, acceso pagado y tarifa de invitación, y aceptación unificada. No se activa ningún indicador con este cambio.
+
+## Aviso antes del primer entrenamiento
+
+En el candidato, Crear solo anuncia el inicio de los siete días si el servidor confirma que el usuario puede empezar y ha devuelto un saldo vigente. Con el interruptor de inicio apagado, un usuario que no haya tenido prueba recibe `can_start: false`; la app no promete la prueba. Si el servidor devuelve un rechazo de cupo, prevalece el rechazo. La pantalla no activa nada: la transacción de guardado sigue siendo el único origen de la activación.
+
+En la compilación local descrita en la [evidencia de descubrimiento](../eli25-premium-recap/README.md), ejecutar `PREMIUM_FIRST_OFFER=1 python docs/review/eli25-premium-recap/check-mobile.py` para comprobar los dos estados en 390 px con la API simulada. La prueba de vencimiento y el acceso al resumen se vuelven a ensayar al cambiar la lectura compartida del estado.
