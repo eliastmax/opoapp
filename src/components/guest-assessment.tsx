@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { guestHistoryVisible } from "@/lib/guest-history-release";
 import { ArrowRight, Check, ListChecks } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -24,6 +24,7 @@ type Review = {
   knowledge: string;
 };
 type Session = {
+  topicId?: string;
   total: 10;
   answered: number;
   completed: boolean;
@@ -126,16 +127,38 @@ function Result({ session, transferReady }: { session: Session; transferReady: b
     );
   const priorities = ranked.filter((k) => k.incorrect > 0).slice(0, 3);
   const needsWork = priorities.length > 0;
+  const message =
+    {
+      0: "Hoy no ha salido. Empecemos por lo básico, que para eso estamos.",
+      3: "Mejor que estas siete nos hayan pillado aquí.",
+      5: "La mitad ya la tienes. Vamos a por la otra mitad.",
+      10: "Diez de diez. El Tribunal empieza a tener motivos para preocuparse.",
+    }[result.correct] ??
+    (result.correct >= 8 ? "El subrayador no ha trabajado en balde." : "Así te ha ido.");
   return (
-    <div className="opn-assessment-content">
-      <p
-        className="opn-assessment-count"
-        aria-label={`${result.correct} aciertos de ${session.total}`}
-      >
-        <strong>{result.correct}</strong>
-        <span> / {session.total} aciertos</span>
-      </p>
-      <p>Estas diez preguntas orientan el siguiente paso. No miden el dominio completo del tema.</p>
+    <div className="opn-assessment-content opn-result">
+      <div className="opn-result-score">
+        <div
+          className="opn-result-ring"
+          aria-hidden="true"
+          style={{
+            background: `conic-gradient(var(--opn-accent) ${(result.correct / session.total) * 100}%, var(--opn-soft) 0)`,
+          }}
+        >
+          <span>
+            {result.correct}/{session.total}
+          </span>
+        </div>
+        <div>
+          <p className="opn-result-message">{message}</p>
+          <p>
+            {result.correct} {result.correct === 1 ? "acierto" : "aciertos"} ·{" "}
+            {session.total - result.correct}{" "}
+            {session.total - result.correct === 1 ? "error" : "errores"}
+          </p>
+        </div>
+      </div>
+      <p className="opn-assessment-note">Diez preguntas no miden el dominio completo del tema.</p>
       {needsWork && (
         <p>
           <strong>Empieza por aquí:</strong> {priorities.map((k) => k.name).join(", ")}.
@@ -159,10 +182,13 @@ function Result({ session, transferReady }: { session: Session; transferReady: b
           </li>
         ))}
       </ul>
-      <p className="opn-assessment-note">
-        Los conocimientos que no aparecen aquí no se han evaluado. Un acierto aislado no demuestra
-        dominio.
-      </p>
+      <details className="opn-assessment-review">
+        <summary>Cómo leer el resultado</summary>
+        <p>
+          Solo refleja las preguntas que has contestado. Si un conocimiento no aparece, no se ha
+          evaluado aquí.
+        </p>
+      </details>
       {Array.isArray(result.corrections) && result.corrections.length > 0 && (
         <details className="opn-assessment-review">
           <summary>Revisar mis respuestas</summary>
@@ -183,12 +209,12 @@ function Result({ session, transferReady }: { session: Session; transferReady: b
         <strong>
           {needsWork
             ? "Ya que hemos descubierto dónde flojeas, sería una pena olvidarlo."
-            : "En esta muestra no has fallado. Que no te lo cuenten: sigue entrenando."}
+            : "Prueba con otro tema o con un entrenamiento distinto."}
         </strong>
         <span>
           {transferReady
             ? "Crea tu cuenta, conserva tus resultados y continúa tu preparación."
-            : "Si quieres seguir practicando, puedes crear una cuenta. Revisar tu resultado no requiere registrarte."}
+            : "Crea una cuenta si quieres seguir practicando."}
         </span>
       </p>
       <Link
@@ -204,7 +230,9 @@ function Result({ session, transferReady }: { session: Session; transferReady: b
   );
 }
 
-export function GuestAssessment() {
+export function GuestAssessment({ dedicated = false }: { dedicated?: boolean }) {
+  const navigate = useNavigate();
+  const Heading = dedicated ? "h1" : "h2";
   const [data, setData] = useState<Status | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -228,10 +256,17 @@ export function GuestAssessment() {
       setData(next);
       setExpired(Boolean(next.expired));
       if (action?.action !== "answer" || !next.session?.correction) setChoice(null);
-      if (action) {
+      if (!dedicated && action?.action === "start" && next.session) {
+        void navigate({ to: "/evaluacion" });
+      }
+      if (dedicated && (action || next.session)) {
         queueMicrotask(() =>
           window.requestAnimationFrame(() => {
-            if (action.action === "answer" && next.session?.correction && !next.session.completed) {
+            if (
+              action?.action === "answer" &&
+              next.session?.correction &&
+              !next.session.completed
+            ) {
               correctionNode.current?.focus();
             } else {
               heading.current?.focus();
@@ -277,6 +312,7 @@ export function GuestAssessment() {
 
   const session = data?.session;
   const q = session?.question;
+  const topicName = data?.topics.find((item) => item.id === session?.topicId)?.name;
   const correction = session?.correction;
   const availability = canAssess(data);
   const submitAnswer = (event: FormEvent<HTMLFormElement>) => {
@@ -293,16 +329,34 @@ export function GuestAssessment() {
     >
       <p className="opn-eyebrow">
         <span aria-hidden="true" />{" "}
-        {session?.completed ? "TU RESULTADO" : "TU PRIMER ENTRENAMIENTO"}
+        {dedicated && topicName
+          ? topicName
+          : dedicated && session?.completed
+            ? "TU RESULTADO"
+            : "TU PRIMER ENTRENAMIENTO"}
       </p>
-      <h2 id="opn-assessment-title" ref={heading} tabIndex={-1}>
-        {session?.completed
-          ? "Ya sabemos por dónde empezar."
-          : q
-            ? `Pregunta ${q.position} de ${session?.total}`
-            : "Pongamos a prueba tu memoria."}
-      </h2>
-      {!availability && (
+      <Heading id="opn-assessment-title" ref={heading} tabIndex={-1}>
+        {dedicated
+          ? session?.completed
+            ? "Ya sabemos por dónde empezar."
+            : q
+              ? `Pregunta ${q.position} de ${session?.total}`
+              : "Tu evaluación"
+          : "Pongamos a prueba tu memoria."}
+      </Heading>
+      {dedicated && !session && !loading && (
+        <div className="opn-assessment-content">
+          <p>
+            {expired
+              ? "Tu evaluación anterior ha caducado."
+              : (error ?? "No hay una evaluación abierta en este navegador.")}
+          </p>
+          <Link className="opn-cta" to="/" hash="opn-evaluacion">
+            Volver a elegir tema
+          </Link>
+        </div>
+      )}
+      {!dedicated && !availability && (
         <div className="opn-assessment-content">
           {loading ? (
             <p role="status">Comprobando si la evaluación está disponible…</p>
@@ -328,12 +382,25 @@ export function GuestAssessment() {
           )}
         </div>
       )}
-      {expired && !session && (
+      {!dedicated && expired && !session && (
         <p className="opn-assessment-note" role="status">
           Tu evaluación anterior ha caducado. Puedes iniciar una nueva cuando esté disponible.
         </p>
       )}
-      {availability && !session && (
+      {!dedicated && session && (
+        <div className="opn-assessment-content">
+          <p>
+            {session.completed
+              ? "Tu resultado sigue disponible en este navegador."
+              : "Tu evaluación sigue donde la dejaste."}
+          </p>
+          <Link className="opn-cta" to="/evaluacion">
+            {session.completed ? "Ver mi resultado" : "Retomar mi evaluación"}{" "}
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </div>
+      )}
+      {!dedicated && availability && !session && (
         <form
           className="opn-assessment-content"
           onSubmit={(event) => {
@@ -371,7 +438,7 @@ export function GuestAssessment() {
           </ul>
         </form>
       )}
-      {availability && session && !session.completed && q && (
+      {dedicated && availability && session && !session.completed && q && (
         <div className="opn-assessment-content">
           <div className="opn-assessment-progress">
             <progress
@@ -442,18 +509,18 @@ export function GuestAssessment() {
           )}
         </div>
       )}
-      {session?.completed && (
+      {dedicated && session?.completed && (
         <Result
           session={session}
           transferReady={guestHistoryVisible && data?.transferReady === true}
         />
       )}
-      {availability && loading && (
+      {(dedicated || availability) && loading && (
         <p className="opn-assessment-note" role="status">
           Un momento…
         </p>
       )}
-      {availability && error && (
+      {(availability || (dedicated && session)) && error && (
         <p className="opn-assessment-error" role="alert">
           {error}{" "}
           <button type="button" className="opn-retry" onClick={() => void refresh()}>
@@ -461,7 +528,9 @@ export function GuestAssessment() {
           </button>
         </p>
       )}
-      {!session && <ListChecks className="opn-assessment-icon" size={22} aria-hidden="true" />}
+      {!dedicated && !session && (
+        <ListChecks className="opn-assessment-icon" size={22} aria-hidden="true" />
+      )}
     </section>
   );
 }

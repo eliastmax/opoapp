@@ -663,3 +663,84 @@ body:has(.opn-page) {
     transform: none;
   }
 }
+
+.opn-evaluation-shell {
+  width: min(100% - 1.5rem, 42rem);
+  margin-inline: auto;
+}
+.opn-evaluation-header {
+  min-height: 3.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: clamp(0.5rem, 3vw, 1.7rem);
+  padding-inline: 0.5rem;
+}
+.opn-evaluation-page main {
+  padding-bottom: 2rem;
+}
+.opn-evaluation-page .opn-assessment {
+  background: #fff;
+  padding: clamp(1rem, 4vw, 2rem);
+}
+.opn-evaluation-page .opn-assessment-progress progress {
+  appearance: none;
+  border: none;
+  min-height: 0.45rem;
+  border-radius: 0.5rem;
+  background: var(--opn-soft);
+  max-width: none;
+  overflow: hidden;
+}
+.opn-evaluation-page progress::-webkit-progress-bar {
+  background: var(--opn-soft);
+}
+.opn-evaluation-page progress::-webkit-progress-value {
+  background: var(--opn-accent);
+  transition: width var(--opn-motion) ease-out;
+}
+.opn-evaluation-page progress::-moz-progress-bar {
+  background: var(--opn-accent);
+}
+.opn-evaluation-page .opn-assessment-explanation {
+  background: var(--opn-soft);
+}
+
+.opn-evaluation-page h1 {
+  margin: 0;
+  font-size: clamp(1.55rem, 5vw, 2.45rem);
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+  font-weight: 745;
+}
+.opn-result-score {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(0.85rem, 4vw, 1.4rem);
+  margin: 1rem 0;
+}
+.opn-result-ring {
+  width: clamp(4.5rem, 17vw, 6.5rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.opn-result-ring span {
+  width: 83%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--opn-ink);
+  font-weight: 785;
+  font-variant-numeric: tabular-nums;
+}
+.opn-result-message {
+  font-size: clamp(1rem, 4vw, 1.25rem);
+  font-weight: 740;
+  line-height: 1.2;
+  margin-bottom: 0.35rem;
+}
