@@ -49,3 +49,7 @@ La muestra vacía no ofrece evaluación. Un tema con diez preguntas elegibles pu
 ## Comprobar el selector y su alternativa cuando no hay muestra
 
 Con la misma compilación habilitada para el ensayo de continuidad, ejecuta `guest-transfer-db.mjs --selector-browser` y las mismas variables locales de Chromium y PostgreSQL. Chromium a 390 px comprueba que únicamente se puede seleccionar e iniciar el tema con diez preguntas aptas que devuelve el servidor compilado; el tema insuficiente queda deshabilitado. En una segunda sesión sin temas habilitados, la portada no ofrece iniciar la evaluación y enlaza al registro normal, sin sugerir que se vaya a guardar una evaluación. No se repite el recorrido de alta y transferencia ni se usa ningún dato real.
+
+## Combinación de portada comercial y evaluación
+
+`bash docs/review/eli24-landing-compact/continuity/run-landing-integration.sh` (con las variables locales de Chromium y PostgreSQL anteriores) compila una única versión de Netlify con evaluación y oferta informativa visibles, sin cupo nuevo, activación Premium ni contratación. Chromium 390 px comprueba que la oferta solo aparece en la portada, que entrar al entrenamiento no arrastra publicidad y que salir y volver conserva la primera pregunta. Sin temas habilitados, la oferta sigue siendo informativa y la alternativa de la evaluación lleva al alta normal. El ensayo no usa alojamiento externo ni datos reales; no es una vista privada alojada ni el ensayo final de lanzamiento.
