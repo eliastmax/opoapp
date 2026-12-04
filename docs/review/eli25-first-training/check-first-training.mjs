@@ -38,6 +38,7 @@ const [
   examLearner,
 ] = [1, 2, 11, 12, 13, 14, 15, 16, 17, 18, 19].map(id);
 const ids = (start, count) => Array.from({ length: count }, (_, i) => id(start + i));
+const expiryOnly = process.argv.includes("--expiry-during-training");
 let owner,
   started = false;
 const clients = [];
@@ -52,7 +53,7 @@ async function user(who) {
 async function quota(c) {
   return (await c.query("SELECT * FROM public.eli25_get_free_quota()")).rows[0];
 }
-try {
+fixture: try {
   await cluster.initialise();
   await cluster.start();
   started = true;
@@ -259,6 +260,92 @@ try {
       SELECT $1,$2,ord,q FROM unnest($3::uuid[]) WITH ORDINALITY AS x(q,ord)`,
       [who, test, questions],
     );
+  async function checkExpiryDuringTraining() {
+    await owner.query(`
+      ALTER TABLE public.tests ADD COLUMN aciertos int, ADD COLUMN fallos int,
+        ADD COLUMN porcentaje numeric;
+      ALTER TABLE public.questions ADD COLUMN respuesta_correcta text NOT NULL DEFAULT 'a';
+      ALTER TABLE public.test_answers ADD COLUMN marked_doubt bool NOT NULL DEFAULT false;
+      ALTER TABLE public.question_statistics ADD COLUMN incorrect_count int,
+        ADD COLUMN doubt_count int, ADD COLUMN current_correct_streak int,
+        ADD COLUMN current_incorrect_streak int, ADD COLUMN last_correct_at timestamptz,
+        ADD COLUMN last_incorrect_at timestamptz, ADD COLUMN last_doubted_at timestamptz,
+        ADD COLUMN updated_at timestamptz, ADD COLUMN retention_level smallint NOT NULL DEFAULT 0,
+        ADD UNIQUE(user_id, question_id);
+      UPDATE oponexus_trial.first_training_rollout SET enabled=true;
+      UPDATE oponexus_trial.free_quota_rollout SET enabled=true;
+    `);
+    await loadConstructor(
+      "20260723181139_retention_v1.sql", "calculate_retention_state", "$$;",
+      "(smallint,timestamptz,boolean,boolean,timestamptz)",
+    );
+    await loadConstructor(
+      "20260802130000_v3_2_initial_recommendation.sql", "complete_test", "$$;", "(uuid)",
+    );
+    await owner.query(`
+      ALTER FUNCTION public.complete_test(uuid) SECURITY DEFINER;
+      ALTER FUNCTION public.complete_test(uuid) SET search_path = public, pg_temp;
+    `);
+    const current = await user(examLearner);
+    const anotherSession = await user(examLearner);
+    const otherLearner = await user(conceptLearner);
+    const initialTest = id(305);
+    const training = id(306);
+    await manual(current, initialTest, qs.slice(0, 3));
+    const finalize = async (client, test) =>
+      (await client.query("SELECT * FROM public.complete_test($1)", [test])).rows[0];
+    const answer = (test, order) => current.query(
+      "UPDATE public.test_answers SET respuesta_usuario='a' WHERE test_id=$1 AND orden=$2",
+      [test, order],
+    );
+    await answer(initialTest, 1);
+    // Keep an old completed record and a test already running on the same connection.
+    const old = await finalize(current, initialTest);
+    await manual(current, training, qs.slice(3, 34));
+    await answer(training, 1);
+    assert.equal((await state(current)).is_active, true);
+    assert.equal((await quota(current)).remaining, null);
+    assert.equal(
+      (await current.query("SELECT completado FROM public.tests WHERE id=$1", [training])).rows[0].completado,
+      false,
+    );
+    // Move the fixture clock boundary rather than waiting seven days. The account,
+    // database connection, draft answers, and already allocated questions stay put.
+    await owner.query(`
+      UPDATE oponexus_trial.activations
+      SET started_at=statement_timestamp()-interval '168 hours 1 minute',
+          expires_at=statement_timestamp()-interval '1 minute'
+      WHERE user_id=$1
+    `, [examLearner]);
+    assert.equal((await state(current)).is_active, false);
+    assert.equal((await quota(current)).remaining, 20);
+    await answer(training, 2);
+    const results = await Promise.all([finalize(current, training), finalize(anotherSession, training)]);
+    assert.deepEqual(results[0], results[1]);
+    assert.equal(results[0].aciertos, 2);
+    assert.equal(results[0].sin_responder, 29);
+    assert.deepEqual(await finalize(current, initialTest), old);
+    await assert.rejects(finalize(otherLearner, training), /Test not found/);
+    const stats = (await owner.query(`
+      SELECT count(*)::int AS questions, sum(appearances_count)::int AS appearances,
+             sum(answered_count)::int AS answered
+      FROM public.question_statistics WHERE user_id=$1
+    `, [examLearner])).rows[0];
+    assert.deepEqual(stats, { questions: 34, appearances: 34, answered: 3 });
+    assert.equal((await quota(current)).remaining, 20);
+    await assert.rejects(current.query("SELECT * FROM public.eli25_trial_simulation_analysis()"), { code: "42501" });
+    await assert.rejects(manual(current, id(307), qs.slice(34, 55)), /OPONEXUS_FREE_DAILY_LIMIT/);
+    assert.equal((await quota(current)).remaining, 20);
+    assert.equal((await current.query("SELECT count(*)::int AS n FROM public.tests WHERE id=$1", [id(307)])).rows[0].n, 0);
+    await manual(current, id(308), qs.slice(34, 54));
+    assert.equal((await quota(current)).remaining, 0);
+    assert.equal((await state(current)).is_active, false);
+    console.log("PASS expiry during open practice: two answers survive; completion retried concurrently counts once; prior result unchanged; no retrocharge; analysis locked; next Free test limited");
+  }
+  if (expiryOnly) {
+    await checkExpiryDuringTraining();
+    break fixture;
+  }
   const disabled = await user(off),
     g = await user(guest),
     u = await user(unconfirmed),

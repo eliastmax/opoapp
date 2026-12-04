@@ -19,3 +19,13 @@ Cubierto: instalación apagada, sin API de activación directa, acceso por cuent
 En el candidato, Crear solo anuncia el inicio de los siete días si el servidor confirma que el usuario puede empezar y ha devuelto un saldo vigente. Con el interruptor de inicio apagado, un usuario que no haya tenido prueba recibe `can_start: false`; la app no promete la prueba. Si el servidor devuelve un rechazo de cupo, prevalece el rechazo. La pantalla no activa nada: la transacción de guardado sigue siendo el único origen de la activación.
 
 En la compilación local descrita en la [evidencia de descubrimiento](../eli25-premium-recap/README.md), ejecutar `PREMIUM_FIRST_OFFER=1 python docs/review/eli25-premium-recap/check-mobile.py` para comprobar los dos estados en 390 px con la API simulada. La prueba de vencimiento y el acceso al resumen se vuelven a ensayar al cambiar la lectura compartida del estado.
+
+## Vencimiento con un test abierto (prueba focalizada)
+
+Añadir `--expiry-during-training` al comando de reproducción para ejecutar solo este caso. Se mantiene la misma cuenta y sesión de base de datos a ambos lados del vencimiento. Se usan el guardado atómico de la rama y el SQL de corrección y retención del repositorio con un catálogo sintético. Se desplaza únicamente el intervalo de activación en la base desechable.
+
+- Dos respuestas, una a cada lado del vencimiento; la corrección sigue disponible y los reintentos concurrentes devuelven el mismo resultado. Las estadísticas contabilizan una sola vez cada pregunta. El resultado previo permanece intacto y otra cuenta no puede finalizar el test.
+- El cupo baja de ilimitado a 20 sin cargar retroactivamente las asignaciones del test abierto. Un siguiente intento de 21 nuevas no deja test ni consume cupo; 20 nuevas sí se guardan y dejan saldo cero. No se reinicia la prueba.
+- Se rechaza una nueva solicitud al análisis avanzado de simulacros, aunque se haga desde la misma sesión que tuvo Premium.
+
+Esto complementa la comprobación móvil del selector ya acreditada en `7dd7a99`. No es una grabación móvil integral ni una validación de Supabase alojado. El código de creación de simulacros completos todavía no comprueba una prestación Premium independiente del cupo de preguntas nuevas: un análisis bloqueado no demuestra que esa otra prestación esté protegida. Queda pendiente integrar y validar ambos accesos con el contrato de suscripción vigente. Nada se habilita por esta prueba.
