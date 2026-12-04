@@ -1,5 +1,6 @@
 import { GuestAssessment } from "@/components/guest-assessment";
 import { LegalLinks } from "@/components/legal-links";
+import { OpoNexusWordmark } from "@/components/oponexus-wordmark";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, BookOpenCheck, ChevronDown, Crosshair, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -73,14 +74,6 @@ const FAQ = [
   ],
 ];
 
-function Logo() {
-  return (
-    <span className="opn-wordmark">
-      Opo<span>Nexus</span>
-    </span>
-  );
-}
-
 function Landing() {
   const navigate = useNavigate();
   const [openStep, setOpenStep] = useState<number | null>(null);
@@ -107,7 +100,7 @@ function Landing() {
       </a>
       <header className="opn-shell opn-header">
         <a className="opn-brand" href="#opn-main">
-          <Logo />
+          <OpoNexusWordmark />
         </a>
         <nav className="opn-nav" aria-label="Navegación principal">
           <a href="#opn-evaluacion">Empezar</a>
@@ -225,7 +218,7 @@ function Landing() {
         </section>
       </main>
       <footer className="opn-shell opn-footer">
-        <Logo />
+        <OpoNexusWordmark />
         <LegalLinks />
         <a className="opn-support" href="mailto:soporte@oponexus.es">
           soporte@oponexus.es

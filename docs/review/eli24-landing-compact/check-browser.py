@@ -69,6 +69,7 @@ def run(browser, width, reduced, available):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(origin)
     expect(page.get_by_role("heading", level=1)).to_have_count(1)
+    expect(page.get_by_role("banner").get_by_role("img", name="OpoNexus")).to_be_visible()
     expect(page.locator("#opn-evaluacion")).to_have_count(1)
     question = page.get_by_role("combobox", name="Elige un tema de Auxiliar SMS")
     begin = page.get_by_role("button", name="Que sea lo que el BOE quiera")
@@ -112,6 +113,7 @@ def run(browser, width, reduced, available):
     if available:
         begin.click()
         expect(page).to_have_url(origin + "/evaluacion")
+        expect(page.get_by_role("banner").get_by_role("img", name="OpoNexus")).to_be_visible()
         expect(page.get_by_role("heading", name="Pregunta 1 de 10")).to_be_focused()
         expect(page.get_by_text("Tema de prueba", exact=True)).to_be_visible()
         expect(page.get_by_role("radio")).to_have_count(4)

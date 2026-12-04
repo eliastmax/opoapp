@@ -1,4 +1,5 @@
 import { GuestAssessment } from "@/components/guest-assessment";
+import { OpoNexusWordmark } from "@/components/oponexus-wordmark";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import "./landing.css";
@@ -14,9 +15,7 @@ function Evaluation() {
   return (
     <div className="opn-page opn-evaluation-page">
       <header className="opn-evaluation-shell opn-evaluation-header">
-        <span className="opn-wordmark">
-          Opo<span>Nexus</span>
-        </span>
+        <OpoNexusWordmark />
         <Link className="opn-login" to="/" hash="opn-evaluacion">
           <ArrowLeft size={16} aria-hidden="true" /> Salir
         </Link>
