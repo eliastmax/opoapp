@@ -46,11 +46,10 @@ function AjustesPage() {
       available.data?.some((opposition) => opposition.id !== active.data?.id));
   const { data: isAdmin } = useOppositionAdmin();
   const { data: profile } = useQuery({
-    queryKey: ["profile"],
+    queryKey: ["profile", user.id],
     queryFn: async () => {
-      const { data: user } = await supabase.auth.getUser();
-      const { data } = await supabase.from("profiles").select("*").eq("id", user.user!.id).maybeSingle();
-      return { email: user.user!.email ?? "", nombre: data?.nombre ?? "" };
+      const { data } = await supabase.from("profiles").select("nombre").eq("id", user.id).maybeSingle();
+      return { email: user.email ?? "", nombre: data?.nombre ?? "" };
     },
   });
 

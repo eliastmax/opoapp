@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import time
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import expect, sync_playwright
 
@@ -38,10 +39,27 @@ saved = []
 unexpected = []
 profile_reads = []
 fail_once = True
+integrated = os.environ.get("REVIEW_AUTHENTICATED_JOURNEY") == "1"
+now = datetime.now(timezone.utc)
+stamp = lambda value: value.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+history_id = uuid(800)
+history_row = dict(id=history_id, user_id=uid, opposition_id=opp, tipo="nuevas",
+                   numero_preguntas=5, aciertos=3, fallos=2, sin_responder=0, porcentaje=60,
+                   completado=True, fecha_inicio=stamp(now-timedelta(hours=2)),
+                   fecha_finalizacion=stamp(now-timedelta(hours=1)),
+                   created_at=stamp(now-timedelta(hours=2)), exam_duration_minutes=None,
+                   learning_stage=None, stage_free_mode=False)
+seen = set()
 
 def fixture(route):
     global fail_once
     req = route.request
+    if integrated and req.url == origin + "/api/guest-assessment":
+        assert req.post_data_json["action"] == "history"
+        assert req.headers.get("authorization") == "Bearer " + access
+        seen.add("guest history")
+        return route.fulfill(json={"evaluations":[dict(topic=topics[0]["nombre"], total=10,
+                          score=7, reinforce=["Conocimiento inicial de prueba"],topicId=topics[0]["id"])]})
     if req.url.startswith(origin + "/"):
         return route.continue_()
     if not req.url.startswith(backend + "/"):
@@ -96,6 +114,26 @@ def fixture(route):
                          learner_state=kind, active_primary_question_count=7,
                          distinct_test_questions=2 if kind == "needs_reinforcement" else 0,
                          attention_required=False, doubt_answers=0)])
+    if integrated:
+        if name == "tests":
+            assert query["opposition_id"] == ["eq." + opp] and query["user_id"] == ["eq." + uid]
+            seen.add("tests")
+            if query.get("completado") == ["eq.false"]:
+                return out([])
+            return out([history_row])
+        if name == "get_my_tests_first_concept_progress":
+            seen.add("concept progress")
+            return out([dict(concept_id=uuid(850), topic_number=1, topic_id=topics[0]["id"],
+                             topic_name=topics[0]["nombre"], concept_title="Concepto de entrenamiento",
+                             learner_state="needs_reinforcement", active_primary_question_count=7,
+                             distinct_test_questions=5, attention_required=False, doubt_answers=0,
+                             safe_accuracy=60, evidence_reason="safe_accuracy_below_70")])
+        if name == "eli25_get_premium_trial":
+            seen.add("trial")
+            return out([dict(can_start=False,is_active=True,started_at=stamp(now-timedelta(days=1)),
+                              expires_at=stamp(now+timedelta(days=6)))])
+        if name == "eli25_get_free_quota":
+            raise AssertionError("The unified review does not enable Free 20.")
     if name.startswith("eli25_"):
         unexpected.append(name)
     return out([])
@@ -111,6 +149,36 @@ with sync_playwright() as pw:
     page = ctx.new_page()
     page.goto(origin + "/inicio")
     expect(page.get_by_role("heading", name="Hola, Persona")).to_be_visible(timeout=12000)
+    if integrated:
+        def nav(label, path):
+            page.get_by_role("link", name=label, exact=True).filter(visible=True).click()
+            expect(page).to_have_url(origin + path)
+        evaluation=page.get_by_role("region",name="Evaluación inicial")
+        expect(evaluation.get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
+        expect(page.get_by_role("heading",name="Vamos a por lo que se te resiste.")).to_be_visible()
+        expect(page.get_by_role("link",name="Empezar mi entrenamiento")).to_have_count(0)
+        nav("Entrenar","/crear")
+        expect(page.get_by_role("heading",name="Crear test")).to_be_visible()
+        nav("Progreso","/progreso")
+        expect(page.get_by_role("heading",name="Progreso",exact=True)).to_be_visible()
+        expect(page.get_by_text("Concepto de entrenamiento",exact=True).first).to_be_visible()
+        nav("Historial","/historial")
+        expect(page.get_by_role("heading",name="Historial",exact=True)).to_be_visible()
+        expect(page.locator(f'a[href*="{history_id}"]')).to_have_count(1)
+        expect(evaluation.get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
+        nav("Hoy","/inicio")
+        nav("Personalización máxima","/personalizacion")
+        expect(page.get_by_role("progressbar",name="Temas valorados")).to_have_attribute("aria-valuenow","0")
+        nav("Volver a Hoy","/inicio")
+        nav("Ajustes","/ajustes")
+        expect(page.get_by_role("heading",name="Prueba de Premium")).to_be_visible()
+        expect(page.get_by_text("Activa hasta el",exact=False)).to_be_visible()
+        nav("Hoy","/inicio")
+        expect(evaluation.get_by_text("10 preguntas · 7 aciertos",exact=False)).to_have_count(1)
+        assert not saved and not unexpected and seen == {"guest history","tests","concept progress","trial"}
+        print("PASS: one synthetic account across Hoy, Entrenar, Progreso, Historial, Personalización and Premium.")
+        raise SystemExit(0)
+
     editorial = os.environ.get("TODAY_EDITORIAL")
     if editorial:
         title = {"needs_reinforcement": "Vamos a por lo que se te resiste.",

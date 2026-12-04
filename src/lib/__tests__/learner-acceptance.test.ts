@@ -14,10 +14,16 @@ describe("Learner acceptance regressions", () => {
     );
   });
 
-  test("Historial scopes its query and cache to the active opposition", () => {
+  test("Historial scopes its query and cache to the account and active opposition", () => {
     const history = route("historial");
-    expect(history).toContain('queryKey: ["tests-history", oppositionId]');
-    expect(history).toMatch(/\.from\("tests"\)[\s\S]*?\.eq\("opposition_id", oppositionId\)/);
+    expect(history).toContain('queryKey: ["tests-history", user.id, oppositionId]');
+    expect(history).toMatch(/\.from\("tests"\)[\s\S]*?\.eq\("opposition_id", oppositionId\)[\s\S]*?\.eq\("user_id", user.id\)/);
+  });
+
+  test("Ajustes reads only the current account and scopes the profile cache", () => {
+    const settings = route("ajustes");
+    expect(settings).toContain('queryKey: ["profile", user.id]');
+    expect(settings).toContain('.from("profiles").select("nombre").eq("id", user.id)');
   });
 
   test("Entrenar links to the existing exam simulation", () => {

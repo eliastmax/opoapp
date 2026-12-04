@@ -13,3 +13,9 @@ Arrancar el servidor local de revisión (puerto 17895) y ejecutar `python docs/r
 ## Regresión editorial de Hoy
 
 Sobre compilación local con comercio apagado, ejecutar el mismo ensayo con `TODAY_EDITORIAL=needs_reinforcement`, `TODAY_EDITORIAL=not_evaluated` y `TODAY_EDITORIAL=mastered`. Cada caso suministra su evidencia sintética a la API; el navegador comprueba el texto contextual y conserva la acción funcional de iniciar o configurar. No se toca el motor ni se exige la opción de personalización.
+
+## Recorrido autenticado integrado
+
+Usa la misma compilación Netlify y el mismo Chrom­ium aislado que el ensayo principal, con `VITE_OPONEXUS_PERSONALIZATION_REVIEW=enabled`, `VITE_OPONEXUS_TRIAL_RELEASE=enabled` y `VITE_OPONEXUS_GUEST_UI=enabled`. Deja `VITE_OPONEXUS_FREE_QUOTA` y todas las opciones de publicación apagadas. Ejecuta `REVIEW_AUTHENTICATED_JOURNEY=1 python docs/review/eli24-personalization/check-mobile.py`. En este modo el navegador intercepta las solicitudes y solo usa una cuenta inventada; no contacta Supabase, Stripe ni correo. No desplegar la compilación.
+
+El itinerario usa la navegación real: Hoy → Entrenar → Progreso → Historial → Hoy → Personalización → Hoy → Ajustes (estado Premium) → Hoy. Comprueba el historial de un entrenamiento, la evaluación importada una sola vez, la recomendación de Hoy a partir de actividad autenticada, la valoración inicial intacta y la prueba simulada activa. Acota Historial a la cuenta y oposición, y Ajustes a la cuenta, también en las claves de caché. Es una comprobación conjunta del cliente con API simulada, no acredita permisos alojados, caducidad contractual ni la vista privada alojada del candidato.

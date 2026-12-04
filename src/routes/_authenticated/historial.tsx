@@ -43,7 +43,7 @@ function HistorialPage() {
   const activeOpposition = useActiveOpposition();
   const oppositionId = activeOpposition.data?.id;
   const history = useQuery({
-    queryKey: ["tests-history", oppositionId],
+    queryKey: ["tests-history", user.id, oppositionId],
     enabled: Boolean(oppositionId),
     queryFn: async () => {
       if (!oppositionId) return [];
@@ -51,6 +51,7 @@ function HistorialPage() {
         .from("tests")
         .select("*")
         .eq("opposition_id", oppositionId)
+        .eq("user_id", user.id)
         .order("created_at", { ascending: false });
       if (result.error) throw result.error;
       return result.data ?? [];
