@@ -22,10 +22,17 @@ import { useActiveOpposition } from "@/hooks/use-active-opposition";
 import { useAvailableOppositions } from "@/hooks/use-available-oppositions";
 import { useOppositionAdmin } from "@/hooks/use-opposition-admin";
 import { toUserFacingError } from "@/lib/user-facing-error";
+import { TrialReleaseCard } from "@/components/trial-release-card";
+import { isTrialReleaseBuild } from "@/lib/trial-release";
+
+const showTrialRelease =
+  import.meta.env.VITE_OPONEXUS_TRIAL_RELEASE === "enabled" &&
+  isTrialReleaseBuild("enabled", import.meta.env.VITE_SUPABASE_URL);
 
 export const Route = createFileRoute("/_authenticated/ajustes")({ component: AjustesPage });
 
 function AjustesPage() {
+  const { user } = Route.useRouteContext();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { replay } = useProductTour();
@@ -75,6 +82,9 @@ function AjustesPage() {
       <header className="pt-2"><h1 className="text-2xl font-bold">Ajustes</h1></header>
       <Card className="p-4"><div className="mb-1 text-xs font-medium uppercase text-muted-foreground">Cuenta</div><div className="text-base font-medium">{profile?.nombre || "—"}</div><div className="text-sm text-muted-foreground">{profile?.email}</div></Card>
       <ActiveOppositionContext variant="settings" />
+      {showTrialRelease && active.data?.code === "auxiliar-administrativo-sms" && (
+        <TrialReleaseCard userId={user.id} />
+      )}
       {showOppositionSelector && <Link to="/preparacion">
         <Card className="flex items-center gap-3 p-4 transition-colors hover:bg-accent/50">
           <Target className="h-5 w-5 text-primary" />

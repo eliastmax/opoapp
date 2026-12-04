@@ -56,12 +56,12 @@ export function PreAuthIntro({
   return (
     <div className="min-h-[100svh] bg-background">
       <div className="mx-auto flex min-h-[100svh] w-full max-w-md flex-col px-5 pb-[calc(env(safe-area-inset-bottom,0px)+1rem+var(--app-bottom-clearance))] pt-[calc(env(safe-area-inset-top,0px)+1rem)] min-[390px]:px-6">
-        <header className="shrink-0" aria-label="OpoTest">
+        <header className="shrink-0" aria-label="OpoNexus">
           <div className="flex h-8 items-center gap-2 text-sm font-semibold tracking-tight text-foreground/80">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/8 text-primary">
               <GraduationCap className="h-4 w-4" strokeWidth={2.2} />
             </span>
-            <span>OpoTest</span>
+            <span>OpoNexus</span>
           </div>
           {!isEntry ? (
             <div className="mt-4 flex h-2 items-center gap-1.5" aria-label={`Paso ${step + 1} de 4`}>
@@ -168,5 +168,5 @@ function Signal({ icon: Icon, label }: { icon: typeof CheckCircle2; label: strin
   return <div className="rounded-2xl border bg-background/70 px-2 py-3"><Icon className="mx-auto h-5 w-5 text-primary" /><p className="mt-1.5 text-xs font-semibold">{label}</p></div>;
 }
 function EntryVisual() {
-  return <div aria-hidden="true" className="mx-auto flex w-full flex-col items-center justify-center py-6"><span className="flex h-16 w-16 items-center justify-center rounded-[22px] bg-primary text-primary-foreground"><GraduationCap className="h-8 w-8" /></span><span className="mt-4 text-[17px] font-semibold tracking-tight">OpoTest</span></div>;
+  return <div aria-hidden="true" className="mx-auto flex w-full flex-col items-center justify-center py-6"><span className="flex h-16 w-16 items-center justify-center rounded-[22px] bg-primary text-primary-foreground"><GraduationCap className="h-8 w-8" /></span><span className="mt-4 text-[17px] font-semibold tracking-tight">OpoNexus</span></div>;
 }

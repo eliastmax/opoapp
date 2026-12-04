@@ -123,6 +123,7 @@ function CoverageFigure({
 }
 
 export function Streak({ days }: { days: number }) {
+  if (days <= 0) return null;
   return (
     <div
       className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-amber-100 px-2.5 text-xs font-semibold text-amber-950 dark:bg-amber-950 dark:text-amber-100"

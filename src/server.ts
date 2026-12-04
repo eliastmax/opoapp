@@ -1,7 +1,12 @@
-import "./lib/error-capture";
-
-import { consumeLastCapturedError } from "./lib/error-capture";
+import { maybeGuestResponse } from "./server-data/guest-runtime";
 import { renderErrorPage } from "./lib/error-page";
+import { safeServerErrorEvent } from "./lib/safe-server-error";
+import { legalResponse } from "./lib/legal-documents";
+
+const legalEnabled = import.meta.env.VITE_OPONEXUS_LEGAL_RELEASE === "enabled";
+const legalBundle = Object.values(
+  import.meta.glob("./server-data/eli23-approved.generated.json", { eager: true, import: "default" }),
+)[0];
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -20,7 +25,7 @@ async function getServerEntry(): Promise<ServerEntry> {
 
 // h3 swallows in-handler throws into a normal 500 Response with body
 // {"unhandled":true,"message":"HTTPError"} — try/catch alone never fires for those.
-async function normalizeCatastrophicSsrResponse(response: Response): Promise<Response> {
+async function normalizeCatastrophicSsrResponse(request: Request, response: Response): Promise<Response> {
   if (response.status < 500) return response;
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) return response;
@@ -28,7 +33,7 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
   const body = await response.clone().text();
   if (!isH3SwallowedErrorBody(body)) return response;
 
-  console.error(consumeLastCapturedError() ?? new Error(`h3 swallowed SSR error: ${body}`));
+  console.error("[app_ssr_error]", safeServerErrorEvent(request, "ssr-response"));
   return new Response(renderErrorPage(), {
     status: 500,
     headers: { "content-type": "text/html; charset=utf-8" },
@@ -44,18 +49,38 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+function protectAuthResponse(request: Request, response: Response): Response {
+  // Both entry points can receive email link parameters. Do not retain or forward them.
+  const path = new URL(request.url).pathname.replace(/\/$/, "");
+  if (path !== "/auth" && path !== "/auth/recovery") return response;
+
+  const headers = new Headers(response.headers);
+  headers.set("cache-control", "no-store");
+  headers.set("referrer-policy", "no-referrer");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    const guest = maybeGuestResponse(request);
+    if (guest) return guest;
+    const legal = legalResponse(request, legalBundle, legalEnabled);
+    if (legal) return legal;
+    let response: Response;
     try {
       const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
-    } catch (error) {
-      console.error(error);
-      return new Response(renderErrorPage(), {
+      response = await normalizeCatastrophicSsrResponse(request, await handler.fetch(request, env, ctx));
+    } catch {
+      console.error("[app_ssr_error]", safeServerErrorEvent(request, "ssr-throw"));
+      response = new Response(renderErrorPage(), {
         status: 500,
         headers: { "content-type": "text/html; charset=utf-8" },
       });
     }
+    return protectAuthResponse(request, response);
   },
 };

@@ -155,7 +155,7 @@ function PasswordRecoveryPage() {
           <div className="mb-3 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
             <GraduationCap className="h-8 w-8" />
           </div>
-          <h1 className="text-2xl font-bold">OpoTest SMS</h1>
+          <h1 className="text-2xl font-bold">OpoNexus</h1>
         </div>
         <Card className="p-5">
           {state === "processing" ? (

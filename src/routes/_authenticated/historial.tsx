@@ -1,3 +1,4 @@
+import { GuestEvaluationHistory } from "@/components/guest-evaluation-history";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -37,6 +38,7 @@ const FILTERS: { value: HistoryFilter; label: string }[] = [
 ];
 
 function HistorialPage() {
+  const { user } = Route.useRouteContext();
   const [filter, setFilter] = useState<HistoryFilter>("todos");
   const activeOpposition = useActiveOpposition();
   const oppositionId = activeOpposition.data?.id;
@@ -70,6 +72,7 @@ function HistorialPage() {
         </p>
       </header>
 
+      {activeOpposition.data?.code === "auxiliar-administrativo-sms" && <GuestEvaluationHistory userId={user.id} />}
       {!isLoading && !hasError && tests.length > 0 && (
         <>
           <Card className="overflow-hidden border-primary/20 bg-gradient-to-br from-primary/10 via-card to-card p-0">

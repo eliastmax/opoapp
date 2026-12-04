@@ -40,10 +40,10 @@ describe("ELI-99 tests-first pre-auth", () => {
     expect(component).toContain("motion-reduce:transition-none");
   });
 
-  it("exposes only the OpoTest learner brand in pre-auth and metadata", () => {
-    expect(component).toContain("OpoTest");
-    expect(auth).toContain('>OpoTest</h1>');
-    expect(root).toContain("OpoTest — Entrena lo que de verdad sabes");
+  it("exposes only the OpoNexus learner brand in pre-auth and metadata", () => {
+    expect(component).toContain("OpoNexus");
+    expect(auth).toContain('>OpoNexus</h1>');
+    expect(root).toContain("OpoNexus — Entrena lo que de verdad sabes");
     expect(component).not.toContain("OpoTest Study");
     expect(auth).not.toContain("OpoTest Study");
     expect(root).not.toContain("OpoTest SMS");

@@ -18,7 +18,7 @@ export const PRE_AUTH_INTRO_STEPS: readonly PreAuthIntroStep[] = [
   {
     title: "Una misma regla.\nDistintas preguntas.",
     description:
-      "OpoTest trabaja un mismo concepto desde varios ángulos con preguntas cuidadas y distractores plausibles.",
+      "OpoNexus trabaja un mismo concepto desde varios ángulos con preguntas cuidadas y distractores plausibles.",
     emphasis: ["un mismo concepto desde varios ángulos"],
     visual: "angles",
   },
@@ -41,6 +41,6 @@ export const PRE_AUTH_INTRO_STEPS: readonly PreAuthIntroStep[] = [
 export const PRE_AUTH_ENTRY = {
   title: "Prepárate para\nresponder de verdad",
   description:
-    "OpoTest convierte tus respuestas en evidencia para que entrenes con más criterio, no a ciegas.",
+    "OpoNexus convierte tus respuestas en evidencia para que entrenes con más criterio, no a ciegas.",
   emphasis: ["tus respuestas en evidencia"],
 } as const;

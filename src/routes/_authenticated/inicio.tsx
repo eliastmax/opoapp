@@ -1,3 +1,4 @@
+import { GuestEvaluationHistory } from "@/components/guest-evaluation-history";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -117,6 +118,7 @@ function InicioPage() {
         </p>
       </header>
 
+      {opposition.data?.code === "auxiliar-administrativo-sms" && <GuestEvaluationHistory userId={user.id} welcome />}
       {error ? (
         <TrainingError
           message="Hoy no se ha podido cargar."
