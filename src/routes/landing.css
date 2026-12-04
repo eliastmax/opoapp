@@ -1,14 +1,18 @@
 .opn-page {
-  --opn-paper: #f4f4ef;
-  --opn-ink: #06224c;
-  --opn-sub: #405368;
-  --opn-rule: #cbd7d6;
-  --opn-blue: #00736c;
-  --opn-accent: #08b9ae;
+  --opn-paper: #faf8ff;
+  --opn-accent-muted: #bda4ff;
+  --opn-soft: #efe6ff;
+  --opn-motion: 210ms;
+  --opn-ink: #252044;
+  --opn-sub: #554d6b;
+  --opn-rule: #dfd5f4;
+  --opn-blue: #6036c4;
+  --opn-accent: #7949ed;
   background: linear-gradient(180deg, #fff 0, var(--opn-paper) 48rem);
   color: var(--opn-ink);
   min-height: 100vh;
   font-family:
+    "Plus Jakarta Sans",
     system-ui,
     -apple-system,
     "Segoe UI",
@@ -16,7 +20,7 @@
   line-height: 1.55;
 }
 .opn-page :focus-visible {
-  outline: 3px solid #087b73;
+  outline: 3px solid #6036c4;
   outline-offset: 4px;
 }
 .opn-shell {
@@ -27,7 +31,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  min-height: 69px;
+  min-height: 58px;
   border-bottom: 1px solid var(--opn-rule);
   gap: 1rem;
 }
@@ -50,8 +54,40 @@
 }
 .opn-wordmark {
   display: block;
-  width: clamp(8.5rem, 24vw, 11rem);
-  height: auto;
+  font-size: clamp(1.22rem, 3.2vw, 1.65rem);
+  font-weight: 780;
+  letter-spacing: -0.07em;
+}
+.opn-wordmark span {
+  color: var(--opn-blue);
+}
+.opn-nav {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.85rem;
+}
+.opn-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.79rem;
+  font-weight: 690;
+  text-decoration: none;
+}
+.opn-nav a:hover,
+.opn-login:hover {
+  color: var(--opn-blue);
+}
+@media (max-width: 39.99rem) {
+  .opn-header {
+    flex-wrap: wrap;
+    column-gap: 0.75rem;
+    row-gap: 0;
+  }
+  .opn-nav {
+    order: 2;
+    width: 100%;
+  }
 }
 .opn-brand {
   min-height: 44px;
@@ -69,9 +105,9 @@
   transform: none;
 }
 .opn-hero {
-  padding-block: clamp(2.6rem, 6.7vw, 5.6rem) clamp(2.5rem, 5vw, 4.7rem);
+  padding-block: clamp(1.3rem, 5vw, 4.1rem) clamp(1.8rem, 4vw, 3.25rem);
   display: grid;
-  gap: 2.25rem;
+  gap: 1.25rem;
 }
 .opn-eyebrow {
   font-size: 0.72rem;
@@ -91,10 +127,10 @@
   background: var(--opn-blue);
 }
 .opn-hero h1 {
-  font-size: clamp(2.6rem, 8vw, 5.35rem);
+  font-size: clamp(2.25rem, 5vw, 3.65rem);
   line-height: 0.97;
   letter-spacing: -0.082em;
-  font-weight: 850;
+  font-weight: 760;
   margin: 0;
   max-width: 9.5em;
   text-wrap: balance;
@@ -113,7 +149,7 @@
   color: var(--opn-sub);
   font-size: 1.025rem;
   max-width: 30rem;
-  margin: 0 0 1.55rem;
+  margin: 0;
 }
 .opn-cta {
   min-height: 50px;
@@ -124,19 +160,19 @@
   padding: 0.7rem 1rem;
   border-radius: 0.65rem;
   background: var(--opn-accent);
-  border: 1px solid var(--opn-ink);
-  color: var(--opn-ink);
+  border: 1px solid transparent;
+  color: #fff;
   font-weight: 780;
   text-decoration: none;
-  box-shadow: 2px 3px 0 var(--opn-ink);
+  transition:
+    background-color var(--opn-motion),
+    transform var(--opn-motion);
 }
-.opn-cta:hover {
-  background: #41d1c5;
+.opn-cta:active:not(:disabled) {
+  transform: translateY(1px);
 }
-.opn-note {
-  color: var(--opn-sub);
-  margin: 0.7rem 0 0;
-  font-size: 0.825rem;
+.opn-cta:hover:not(:disabled) {
+  background: #6036c4;
 }
 .opn-method {
   border-top: 1px solid var(--opn-rule);
@@ -145,7 +181,7 @@
 .opn-page h2 {
   font-size: clamp(1.7rem, 5vw, 2.95rem);
   line-height: 1.12;
-  font-weight: 825;
+  font-weight: 745;
   letter-spacing: -0.06em;
   margin: 0;
   text-wrap: balance;
@@ -162,18 +198,11 @@
   border: 1px solid var(--opn-rule);
   border-radius: 0.85rem;
   padding: 1.05rem;
-  background: #fffefa;
-}
-.opn-step-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  color: var(--opn-blue);
-  font-weight: 760;
-  font-size: 0.8rem;
+  background: #fff;
+  align-self: start;
 }
 .opn-step h3 {
-  margin: 0.65rem 0 0.32rem;
+  margin: 0;
   font-size: 1.12rem;
   font-weight: 780;
   letter-spacing: -0.025em;
@@ -182,19 +211,6 @@
   margin: 0;
   color: var(--opn-sub);
   font-size: 0.9rem;
-}
-.opn-demo {
-  scroll-margin-block-start: 1rem;
-  padding: clamp(1rem, 4vw, 2.7rem);
-  border: 1px solid #a9ccc6;
-  border-radius: 1.15rem;
-  background: #e1f5f2;
-  display: grid;
-  gap: 1.35rem;
-}
-.opn-demo-intro {
-  margin: 0.7rem 0 0;
-  color: var(--opn-sub);
 }
 .opn-option {
   display: flex;
@@ -210,8 +226,8 @@
 }
 .opn-option:hover,
 .opn-option:has(input:checked) {
-  background: #e1f5f2;
-  border-color: #087b73;
+  background: #efe6ff;
+  border-color: #6036c4;
 }
 .opn-option input {
   margin: 0;
@@ -235,18 +251,18 @@
   cursor: pointer;
 }
 .opn-check:hover {
-  background: #06224c;
+  background: #252044;
 }
 .opn-end {
   padding: clamp(1.3rem, 5vw, 4rem);
-  margin-block: 0 2.4rem;
+  margin-block: 0 1.6rem;
   border-radius: 1.15rem;
   background: var(--opn-ink);
   color: #fff;
 }
 .opn-end h2 {
   margin: 0 0 1.1rem;
-  max-width: 32rem;
+  max-width: 44rem;
 }
 .opn-footer {
   padding-block: 1.1rem 1.45rem;
@@ -263,10 +279,6 @@
   }
   .opn-steps {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .opn-demo {
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-    align-items: start;
   }
   .opn-footer {
     display: flex;
@@ -289,17 +301,17 @@
 }
 .opn-callout p {
   font-size: clamp(1.2rem, 3.8vw, 2.15rem);
-  font-weight: 800;
+  font-weight: 725;
   letter-spacing: -0.04em;
   line-height: 1.18;
   margin: 0;
 }
 .opn-callout p + p {
-  color: #6ee6dc;
+  color: #bda4ff;
   margin-top: 0.3em;
 }
 .opn-faq {
-  padding-block: clamp(2.4rem, 6vw, 4.7rem);
+  padding-block: clamp(1.7rem, 4vw, 3.25rem);
   max-width: 48rem;
 }
 .opn-faq-list {
@@ -324,55 +336,31 @@
   color: var(--opn-sub);
 }
 .opn-end h2 em {
-  color: #6ee6dc;
+  color: #bda4ff;
   font-style: normal;
 }
 .opn-end p {
-  color: #cae3e1;
+  color: #efe6ff;
   margin: 1rem 0 0;
   font-size: 0.85rem;
 }
 .opn-end :focus-visible {
-  outline-color: #6ee6dc;
+  outline-color: #bda4ff;
 }
 .opn-footer .opn-wordmark {
-  width: 7.8rem;
+  font-size: 1.12rem;
   margin-bottom: 0.45rem;
 }
 .opn-footer .opn-support {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: #006e66;
+  color: #6036c4;
   text-decoration: underline;
 }
 .opn-step {
   display: flex;
   flex-direction: column;
-}
-.opn-product {
-  margin: auto 0 0;
-  padding-top: 0.85rem;
-}
-.opn-product-frame {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: clamp(5.5rem, 10vw, 8.4rem);
-  padding: 0.3rem;
-  background: #f4f8f8;
-  border: 1px solid var(--opn-rule);
-  border-radius: 0.55rem;
-}
-.opn-product img {
-  max-width: 100%;
-  height: auto;
-  border-radius: 0.32rem;
-}
-.opn-product figcaption {
-  margin-top: 0.4rem;
-  font-size: 0.72rem;
-  color: var(--opn-sub);
 }
 
 /* The app shell uses a fixed-height body. The marketing page uses document scroll. */
@@ -391,10 +379,11 @@ body:has(.opn-page) {
   min-width: 0;
   position: relative;
   align-self: start;
-  border: 1px solid #a7cfca;
+  border: 1px solid #d7c6f6;
   border-radius: 1.25rem;
   padding: clamp(1rem, 3.2vw, 2rem);
-  background: linear-gradient(155deg, #f8fffd, #e5f3f0);
+  background: linear-gradient(155deg, #fff, var(--opn-soft));
+  box-shadow: 0 0.75rem 2.5rem rgba(66, 34, 121, 0.08);
   scroll-margin-block: 0.75rem;
   overflow-wrap: anywhere;
 }
@@ -424,14 +413,15 @@ body:has(.opn-page) {
   min-width: 0;
   min-height: 47px;
   padding: 0.55rem 0.65rem;
-  border: 1px solid #668c8a;
+  border: 1px solid #8666ba;
   border-radius: 0.55rem;
   background: #fff;
   color: var(--opn-ink);
 }
 .opn-assessment .opn-cta {
-  margin: 0.75rem 0 0.5rem;
-  text-align: left;
+  width: 100%;
+  margin: 0.65rem 0 0;
+  text-align: center;
 }
 .opn-assessment button:disabled:not(.opn-retry) {
   opacity: 0.62;
@@ -439,15 +429,17 @@ body:has(.opn-page) {
   box-shadow: none;
 }
 .opn-assessment-features {
-  margin: 0.85rem 0;
-  display: grid;
-  gap: 0.25rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
 }
 .opn-assessment-features li {
   display: flex;
   gap: 0.5rem;
   align-items: center;
-  font-size: 0.875rem;
+  font-size: 0.78rem;
 }
 .opn-assessment-features svg,
 .opn-assessment-icon {
@@ -506,6 +498,13 @@ body:has(.opn-page) {
 .opn-assessment-content .opn-option {
   background: #fff;
   align-items: start;
+  transition:
+    background-color var(--opn-motion),
+    border-color var(--opn-motion);
+}
+.opn-assessment-content .opn-option:not(.opn-option-correct):has(input:checked) {
+  background: var(--opn-soft);
+  border-color: var(--opn-blue);
 }
 .opn-assessment-content .opn-option input {
   margin-top: 0.2rem;
@@ -570,13 +569,97 @@ body:has(.opn-page) {
   display: block;
   margin-top: 0.3rem;
 }
-.opn-demo-back {
-  align-self: center;
-}
 @media (min-width: 49rem) {
   .opn-hero {
     grid-template-columns: minmax(0, 1.17fr) minmax(0, 1fr);
     gap: clamp(1.25rem, 4vw, 4.5rem);
     align-items: start;
+  }
+}
+
+.opn-step-toggle {
+  color: var(--opn-ink);
+  display: flex;
+  align-items: center;
+  text-align: left;
+  min-height: 44px;
+  width: 100%;
+  gap: 0.6rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+.opn-step-toggle svg {
+  color: var(--opn-blue);
+  flex-shrink: 0;
+}
+.opn-step-toggle svg:last-child {
+  margin-left: auto;
+  transition: transform var(--opn-motion);
+}
+.opn-step-toggle[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.opn-step-detail {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--opn-motion) ease,
+    opacity var(--opn-motion) ease,
+    visibility var(--opn-motion);
+}
+.opn-step-detail[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+}
+.opn-step-detail-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+.opn-step-detail-inner > p {
+  padding-top: 0.6rem;
+}
+.opn-step-detail figure {
+  margin: 0.65rem 0 0;
+  padding: 0.65rem;
+  background: var(--opn-soft);
+  border-radius: 0.55rem;
+}
+.opn-step-detail figcaption {
+  color: var(--opn-sub);
+  font-size: 0.73rem;
+  margin-bottom: 0.35rem;
+}
+.opn-step-detail dl,
+.opn-step-detail dd {
+  margin: 0;
+}
+.opn-step-detail dl > div + div {
+  margin-top: 0.45rem;
+}
+.opn-step-detail dt {
+  font-weight: 700;
+  font-size: 0.87rem;
+}
+.opn-step-detail dd {
+  color: var(--opn-blue);
+  font-size: 0.78rem;
+}
+.opn-end h2 em,
+.opn-callout p + p {
+  color: var(--opn-accent-muted);
+}
+.opn-assessment-content select {
+  transition: border-color var(--opn-motion);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opn-page {
+    --opn-motion: 0ms;
+  }
+  .opn-cta:active:not(:disabled) {
+    transform: none;
   }
 }

@@ -204,7 +204,7 @@ function Result({ session, transferReady }: { session: Session; transferReady: b
   );
 }
 
-export function GuestAssessment({ onAvailability }: { onAvailability: (ready: boolean) => void }) {
+export function GuestAssessment() {
   const [data, setData] = useState<Status | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -228,7 +228,6 @@ export function GuestAssessment({ onAvailability }: { onAvailability: (ready: bo
       setData(next);
       setExpired(Boolean(next.expired));
       if (action?.action !== "answer" || !next.session?.correction) setChoice(null);
-      onAvailability(canAssess(next));
       if (action) {
         queueMicrotask(() =>
           window.requestAnimationFrame(() => {
@@ -301,7 +300,7 @@ export function GuestAssessment({ onAvailability }: { onAvailability: (ready: bo
           ? "Ya sabemos por dónde empezar."
           : q
             ? `Pregunta ${q.position} de ${session?.total}`
-            : "¿Qué tal llevas lo que llevas estudiado?"}
+            : "Pongamos a prueba tu memoria."}
       </h2>
       {!availability && (
         <div className="opn-assessment-content">
@@ -344,16 +343,6 @@ export function GuestAssessment({ onAvailability }: { onAvailability: (ready: bo
             }
           }}
         >
-          <p>No hace falta que nos lo cuentes. Vamos a comprobarlo.</p>
-          <ul className="opn-assessment-features">
-            {["10 preguntas", "Análisis de tus respuestas", "Sin necesidad de registrarte"].map(
-              (item) => (
-                <li key={item}>
-                  <Check size={16} aria-hidden="true" /> {item}
-                </li>
-              ),
-            )}
-          </ul>
           <label htmlFor="opn-assessment-topic">Elige un tema de Auxiliar SMS</label>
           <select
             id="opn-assessment-topic"
@@ -373,7 +362,13 @@ export function GuestAssessment({ onAvailability }: { onAvailability: (ready: bo
           <button className="opn-cta" type="submit" disabled={loading || !topic}>
             Que sea lo que el BOE quiera <ArrowRight size={16} aria-hidden="true" />
           </button>
-          <p className="opn-assessment-note">Descubre qué conocimientos necesitas reforzar.</p>
+          <ul className="opn-assessment-features" aria-label="Qué incluye la evaluación">
+            {["10 preguntas", "Gratis", "Sin registro"].map((item) => (
+              <li key={item}>
+                <Check size={14} aria-hidden="true" /> {item}
+              </li>
+            ))}
+          </ul>
         </form>
       )}
       {availability && session && !session.completed && q && (
@@ -448,7 +443,10 @@ export function GuestAssessment({ onAvailability }: { onAvailability: (ready: bo
         </div>
       )}
       {session?.completed && (
-        <Result session={session} transferReady={guestHistoryVisible && data?.transferReady === true} />
+        <Result
+          session={session}
+          transferReady={guestHistoryVisible && data?.transferReady === true}
+        />
       )}
       {availability && loading && (
         <p className="opn-assessment-note" role="status">

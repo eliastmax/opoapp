@@ -1,14 +1,14 @@
 import { GuestAssessment } from "@/components/guest-assessment";
 import { LegalLinks } from "@/components/legal-links";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowDown, ArrowRight, BookOpenCheck, Crosshair, TrendingUp } from "lucide-react";
+import { ArrowRight, BookOpenCheck, ChevronDown, Crosshair, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import "./landing.css";
 
 const title = "OpoNexus | Auxiliar Administrativo del Servicio Murciano de Salud";
 const description =
-  "Descubre qué dominas, qué necesitas reforzar y qué estudiar después. Prepara Auxiliar Administrativo del Servicio Murciano de Salud con OpoNexus.";
+  "Descubre qué sabes, qué te falla y qué necesitas estudiar después. Prepara Auxiliar Administrativo del Servicio Murciano de Salud con OpoNexus.";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -26,42 +26,33 @@ export const Route = createFileRoute("/")({
 
 const STEPS = [
   {
-    label: "Detectamos",
+    label: "Detecta",
     title: "No te falla todo el tema. Te fallan partes concretas.",
-    text: "Descubre qué conocimientos necesitas reforzar.",
+    text: "Mira qué conocimientos has practicado y cuáles conviene reforzar.",
     Icon: Crosshair,
-    image: {
-      slug: "mapa",
-      width: 417,
-      height: 172,
-      alt: "Mapa de temas con indicadores de dominio",
-    },
+    example: [
+      ["Cómputo de plazos", "Conviene reforzar"],
+      ["Notificación", "Acierto observado"],
+    ],
   },
   {
-    label: "Reforzamos",
+    label: "Refuerza",
     title: "Nos acordamos de tus errores. Sin rencores.",
-    text: "Practica aquello que todavía no has consolidado.",
+    text: "Vuelve a practicar los conocimientos que te han dado guerra.",
     Icon: BookOpenCheck,
-    image: {
-      slug: "refuerzo",
-      width: 383,
-      height: 75,
-      alt: "Sugerencia de refuerzo: cómputo de plazos",
-    },
+    example: [["Cómputo de plazos", "Repaso sugerido"]],
   },
   {
-    label: "Comprobamos",
+    label: "Evoluciona",
     title: "Las horas de estudio no son una nota de examen.",
-    text: "Comprueba tu evolución y distingue lo que has practicado de lo que realmente dominas.",
+    text: "Haber practicado un conocimiento no es lo mismo que dominarlo.",
     Icon: TrendingUp,
-    image: {
-      slug: "cobertura",
-      width: 417,
-      height: 185,
-      alt: "La interfaz separa el temario trabajado del dominado",
-    },
+    example: [
+      ["Cobertura", "Lo que has practicado"],
+      ["Dominio", "Lo que has demostrado"],
+    ],
   },
-];
+] as const;
 
 const FAQ = [
   [
@@ -84,19 +75,15 @@ const FAQ = [
 
 function Logo() {
   return (
-    <img
-      className="opn-wordmark"
-      src="/brand/oponexus.webp"
-      alt="OpoNexus"
-      width={640}
-      height={161}
-    />
+    <span className="opn-wordmark">
+      Opo<span>Nexus</span>
+    </span>
   );
 }
 
 function Landing() {
   const navigate = useNavigate();
-  const [assessmentAvailable, setAssessmentAvailable] = useState(false);
+  const [openStep, setOpenStep] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -122,6 +109,11 @@ function Landing() {
         <a className="opn-brand" href="#opn-main">
           <Logo />
         </a>
+        <nav className="opn-nav" aria-label="Navegación principal">
+          <a href="#opn-evaluacion">Empezar</a>
+          <a href="#opn-metodo">Método</a>
+          <a href="#opn-preguntas">Preguntas frecuentes</a>
+        </nav>
         <Link className="opn-login" to="/auth" search={{ mode: "login" }}>
           Entrar <ArrowRight size={16} aria-hidden="true" />
         </Link>
@@ -139,20 +131,13 @@ function Landing() {
               A ser posible, con plaza fija y todos los trienios por delante.
             </p>
             <p className="opn-lede">
-              Hacer tests está bien. Saber qué necesitas estudiar después está bastante mejor.
+              Descubre qué sabes, qué te falla y qué necesitas estudiar después.
             </p>
-            <a className="opn-cta" href="#opn-evaluacion">
-              {assessmentAvailable ? "Ponme a prueba" : "Ver la evaluación"}{" "}
-              <ArrowDown size={18} aria-hidden="true" />
-            </a>
-            {assessmentAvailable && (
-              <p className="opn-note">Gratis. Sin registro. Sin historias.</p>
-            )}
           </div>
-          <GuestAssessment onAvailability={setAssessmentAvailable} />
+          <GuestAssessment />
         </section>
 
-        <section className="opn-method" aria-labelledby="opn-method-title">
+        <section className="opn-method" id="opn-metodo" aria-labelledby="opn-method-title">
           <p className="opn-eyebrow">
             <span aria-hidden="true" /> ESTUDIO CON CRITERIO
           </p>
@@ -163,31 +148,51 @@ function Landing() {
             Por eso entrenamos tus conocimientos, no tu capacidad para memorizar respuestas.
           </p>
           <div className="opn-steps">
-            {STEPS.map(({ label: stepLabel, title: stepTitle, text, Icon, image }, index) => (
-              <article key={stepTitle} className="opn-step">
-                <div className="opn-step-top">
-                  <Icon size={22} aria-hidden="true" />
-                  <span>
-                    0{index + 1}. {stepLabel}
-                  </span>
-                </div>
-                <h3>{stepTitle}</h3>
-                <p>{text}</p>
-                <figure className="opn-product">
-                  <div className="opn-product-frame">
-                    <img
-                      src={`/brand/ejemplo-${image.slug}.webp`}
-                      alt={image.alt}
-                      width={image.width}
-                      height={image.height}
-                      loading="lazy"
-                      decoding="async"
-                    />
+            {STEPS.map(({ label, title: stepTitle, text, Icon, example }, index) => {
+              const expanded = openStep === index;
+              return (
+                <article key={label} className="opn-step">
+                  <h3>
+                    <button
+                      type="button"
+                      className="opn-step-toggle"
+                      aria-expanded={expanded}
+                      aria-controls={`opn-step-${index}`}
+                      id={`opn-step-toggle-${index}`}
+                      onClick={() => setOpenStep(expanded ? null : index)}
+                    >
+                      <Icon size={20} aria-hidden="true" />
+                      <span>{label}</span>
+                      <ChevronDown size={16} aria-hidden="true" />
+                    </button>
+                  </h3>
+                  <p>{stepTitle}</p>
+                  <div
+                    id={`opn-step-${index}`}
+                    role="region"
+                    aria-labelledby={`opn-step-toggle-${index}`}
+                    aria-hidden={!expanded}
+                    className="opn-step-detail"
+                    data-open={expanded}
+                  >
+                    <div className="opn-step-detail-inner">
+                      <p>{text}</p>
+                      <figure>
+                        <figcaption>Ejemplo ilustrativo</figcaption>
+                        <dl>
+                          {example.map(([term, value]) => (
+                            <div key={term}>
+                              <dt>{term}</dt>
+                              <dd>{value}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </figure>
+                    </div>
                   </div>
-                  <figcaption>Captura real · Datos de demostración</figcaption>
-                </figure>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
           <div className="opn-callout">
             <p>No queremos que seas bueno haciendo tests.</p>
@@ -195,26 +200,7 @@ function Landing() {
           </div>
         </section>
 
-        {assessmentAvailable && (
-          <section className="opn-demo" aria-labelledby="opn-demo-title">
-            <div>
-              <p className="opn-eyebrow">
-                <span aria-hidden="true" /> PRUEBA OPONEXUS
-              </p>
-              <h2 id="opn-demo-title">Si el Tribunal puntuara por colores, ya tendrías plaza.</h2>
-              <p className="opn-section-lede">Pero nos tememos que van a hacerte preguntas.</p>
-              <p className="opn-demo-intro">
-                Elige un tema. Diez preguntas. Veamos qué ha sobrevivido al subrayador.
-              </p>
-            </div>
-            <div className="opn-demo-back">
-              <a className="opn-cta" href="#opn-evaluacion">
-                Que sea lo que el BOE quiera <ArrowRight size={18} aria-hidden="true" />
-              </a>
-            </div>
-          </section>
-        )}
-        <section className="opn-faq" aria-labelledby="opn-faq-title">
+        <section className="opn-faq" id="opn-preguntas" aria-labelledby="opn-faq-title">
           <h2 id="opn-faq-title">Preguntas frecuentes.</h2>
           <p className="opn-section-lede">Sin necesidad de solicitar cita previa.</p>
           <div className="opn-faq-list">
