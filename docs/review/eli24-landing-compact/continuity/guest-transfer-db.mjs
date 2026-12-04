@@ -43,7 +43,10 @@ async function addQuestion(t,n,level,id,dirt="") {
     SELECT $1,opposition_id,id,$6,$2,'Primera','Segunda','Tercera','Cuarta','A','Explicación sintética.',$3::public.dificultad_enum
     FROM public.topics WHERE id=$4 AND $5::text IS NOT NULL`,[q,dirt==="duplicate"?"  ¡Enunciado ficticio: 20!  ":"Enunciado ficticio "+id,level,t,id.toString(),dirt!=="inactive"]);
   await owner.query("INSERT INTO public.question_concepts SELECT id,$1,topic_id,opposition_id,'primary' FROM public.questions WHERE id=$2",[k,q]);
-  if(dirt!=="unversioned") await owner.query("INSERT INTO catalog_maintenance_private.auxiliar_v6_version VALUES($1,$2,$3,$4)",[q,t,k,dirt==="retired"]);
+  if(dirt!=="unversioned") {
+    await owner.query("INSERT INTO catalog_maintenance_private.auxiliar_v6_item(original_id,original_row,original_mappings) VALUES($1,'{}','[]')",[q]);
+    await owner.query("INSERT INTO catalog_maintenance_private.auxiliar_v6_version(question_id,topic_id,primary_id,retired,original_id) VALUES($1,$2,$3,$4,$1)",[q,t,k,dirt==="retired"]);
+  }
   await owner.query(`INSERT INTO eli24_guest_private.pool
     SELECT q.id,$1,q.topic_id,$2,
     CASE WHEN $4='stale' THEN repeat('0',64) ELSE eli24_guest_private.question_fingerprint(q,c) END
@@ -54,33 +57,45 @@ try {
   owner=cluster.getPgClient(); await owner.connect();
   const version=await owner.query("SHOW server_version");
   console.log("PostgreSQL "+version.rows[0].server_version);
-  await owner.query(`
-    CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
-    CREATE SCHEMA auth;
-    CREATE SCHEMA catalog_maintenance_private;
-    CREATE TYPE public.dificultad_enum AS ENUM('facil','medio','dificil');
-    CREATE TABLE auth.users(id uuid PRIMARY KEY,email_confirmed_at timestamptz,created_at timestamptz NOT NULL DEFAULT clock_timestamp(),is_anonymous bool DEFAULT false);
-    CREATE TABLE catalog_maintenance_private.auxiliar_v6_release(fingerprint text PRIMARY KEY,reverted_at timestamptz);
-    CREATE TABLE catalog_maintenance_private.auxiliar_v6_version(question_id uuid PRIMARY KEY,topic_id uuid NOT NULL,primary_id uuid NOT NULL,retired bool NOT NULL);
-    CREATE TABLE public.oppositions(id uuid PRIMARY KEY,code text NOT NULL,published bool NOT NULL DEFAULT true);
-    CREATE TABLE public.topics(id uuid PRIMARY KEY,opposition_id uuid NOT NULL REFERENCES public.oppositions(id),numero int NOT NULL,nombre text NOT NULL);
-    CREATE TABLE public.questions(id uuid PRIMARY KEY,opposition_id uuid NOT NULL,topic_id uuid NOT NULL,subtopic_id uuid,
-      activa bool NOT NULL,pregunta text NOT NULL,opcion_a text NOT NULL,opcion_b text NOT NULL,opcion_c text NOT NULL,opcion_d text NOT NULL,
-      respuesta_correcta text NOT NULL, explicacion text NOT NULL, dificultad public.dificultad_enum NOT NULL,
-      dificultad_examen public.dificultad_enum,dificultad_conceptual public.dificultad_enum);
-    CREATE TABLE public.concepts(id uuid PRIMARY KEY,study_unit_id uuid NOT NULL,title text NOT NULL,
-      active bool NOT NULL DEFAULT true,topic_id uuid NOT NULL,opposition_id uuid NOT NULL);
-    CREATE TABLE public.question_concepts(question_id uuid,concept_id uuid,topic_id uuid,opposition_id uuid,role text);
-    CREATE TABLE public.test_answers(unchanged bool NOT NULL DEFAULT true);
-    CREATE TABLE public.tests(unchanged bool NOT NULL DEFAULT true);
-    CREATE TABLE public.premium_trial(unchanged bool NOT NULL DEFAULT true);
-    INSERT INTO public.oppositions VALUES('${aux}','auxiliar-administrativo-sms'),('${otherCatalog}','other-catalog');
-  `);
+  await owner.query(await readFile(new URL("./fixture-base.sql",import.meta.url),"utf8"));
+  const v6 = await readFile(new URL("../../../../supabase/migrations/20261201161814_eli102_auxiliar_v6_catalog_release.sql",import.meta.url),"utf8");
+  const v6Ddl = v6.match(/CREATE TABLE catalog_maintenance_private\.auxiliar_v6_release \([\s\S]*?(?=\nCREATE FUNCTION catalog_maintenance_private\.v6_catalog_fields)/)?.[0];
+  assert.ok(v6Ddl,"Exact V6 table definitions and grants from the migration required");
+  await owner.query(v6Ddl);
+  await owner.query("INSERT INTO public.oppositions(id,code) VALUES($1,'auxiliar-administrativo-sms'),($2,'other-catalog')",[aux,otherCatalog]);
   await owner.query("INSERT INTO public.topics VALUES($1,$5,1,'Tema ficticio 1'),($2,$5,2,'Tema ficticio 2'),($3,$5,3,'Tema ficticio todavía no habilitado'),($4,$6,1,'Fuera de alcance')",[topic,fallback,notReady,outside,aux,otherCatalog]);
-  await owner.query("INSERT INTO catalog_maintenance_private.auxiliar_v6_release VALUES($1,NULL)",[release]);
+  await owner.query("INSERT INTO catalog_maintenance_private.auxiliar_v6_release(fingerprint) VALUES($1)",[release]);
   const migration = new URL("./fixture-schema.sql",import.meta.url);
   await owner.query(await readFile(migration,"utf8"));
-  if (process.argv.includes("--account-isolation")) {
+  if (process.argv.includes("--pool-coverage")) {
+    let topics;
+    const service=await withService();
+    const available=(key)=>topics.find(t=>t.id===key)?.available;
+    const sessionId=hash(7001);
+    try {
+      topics=(await guest(service,"topics","")).topics;
+      assert.equal(topics.filter(t=>t.available).length,0,"Schema alone must not enable an evaluation");
+      for(let i=0;i<10;i++) await addQuestion(topic,i+1,["facil","medio","dificil"][i%3],i);
+      for(let i=0;i<9;i++) await addQuestion(fallback,i+1,"medio",20+i);
+      await addQuestion(fallback,10,"medio",29,"unversioned");
+      await addQuestion(fallback,11,"medio",30,"retired");
+      await addQuestion(fallback,12,"medio",31,"stale");
+      for(let i=0;i<10;i++) await addQuestion(outside,i+1,"medio",50+i);
+      topics=(await guest(service,"topics","")).topics;
+      assert.equal(available(topic),true);
+      assert.equal(available(fallback),false);
+      assert.equal(available(notReady),false);
+      assert.equal(available(outside),undefined);
+      assert.equal((await guest(service,"start",sessionId,{topicId:fallback,rateKey:hash(9001)})).status,"unavailable");
+      assert.equal((await owner.query("SELECT count(*)::int AS c FROM eli24_guest_private.sessions")).rows[0].c,0);
+      assert.equal((await guest(service,"start",sessionId,{topicId:topic,rateKey:hash(9001)})).status,"question");
+      assert.equal((await owner.query("SELECT count(*)::int AS c FROM eli24_guest_private.items")).rows[0].c,10);
+      await owner.query("UPDATE catalog_maintenance_private.auxiliar_v6_release SET reverted_at=now()");
+      topics=(await guest(service,"topics","")).topics;
+      assert.equal(topics.filter(t=>t.available).length,0);
+      console.log("PASS PostgreSQL: empty pool closed, valid sample has ten, unversioned/retired/stale do not fill a short sample, other catalog excluded, revoked release closed.");
+    } finally { await service.end(); }
+  } else if (process.argv.includes("--account-isolation")) {
     const {checkAccountIsolation} = await import("./check-account-isolation.mjs");
     await checkAccountIsolation({owner,cluster,aux,topic,users:[user,another],withService,guest});
   } else {

@@ -39,3 +39,9 @@ Esta integración acredita compilación, servidor y esquema de revisión juntos.
 ## Comprobar que los mecanismos de prueba no viajan con la compilación
 
 Compila para Netlify con los indicadores de revisión, legales y comerciales apagados, sin variables del servidor de evaluación y con URL y clave pública de prueba sin acceso remoto. Desde la raíz, ejecuta `bash docs/review/eli24-landing-compact/continuity/check-no-fixture.sh`. Este control inspecciona el resultado compilado, incluidas las funciones: verifica marcadores conocidos de datos y adaptadores ficticios, arranque de la portada, evaluación cerrada sin configuración y ausencia de la ruta de confirmación simulada. Impide llamadas externas. Debe ejecutarse de nuevo sobre el artefacto exacto que se pretenda entregar; el control local no es una autorización de publicación.
+
+## Cobertura de la muestra de evaluación
+
+`guest-transfer-db.mjs --pool-coverage` instala en PostgreSQL desechable la base mínima sin filas (`fixture-base.sql`), la estructura y permisos de las tablas privadas V6 extraídos de su migración, y el esquema de evaluación de revisión (`fixture-schema.sql`). Los datos sintéticos se cargan aparte en el ejecutor. No se aplica la publicación V6.
+
+La muestra vacía no ofrece evaluación. Un tema con diez preguntas elegibles puede empezar y genera diez posiciones; otro con nueve no puede rellenarse con preguntas sin fila de versión, retiradas o con datos que ya no coinciden con la huella aprobada. No se crea sesión vacía, el otro catálogo queda fuera y el estado de versión revertida cierra la disponibilidad. El requisito de versión es deliberadamente estricto en este candidato: la tabla de versiones refleja cambios, no todas las preguntas conservadas en V6. La cobertura de temas real exige un conjunto expresamente autorizado o una decisión sobre el criterio; no se presume a partir de este ensayo.
