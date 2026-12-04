@@ -1,4 +1,5 @@
 import { GuestAssessment } from "@/components/guest-assessment";
+import { LandingOfferReview, showLandingOfferReview } from "@/components/landing-offer-review";
 import { LegalLinks } from "@/components/legal-links";
 import { OpoNexusWordmark } from "@/components/oponexus-wordmark";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -105,6 +106,7 @@ function Landing() {
         <nav className="opn-nav" aria-label="Navegación principal">
           <a href="#opn-evaluacion">Empezar</a>
           <a href="#opn-metodo">Método</a>
+          {showLandingOfferReview && <a href="#opn-planes">Planes</a>}
           <a href="#opn-preguntas">Preguntas frecuentes</a>
         </nav>
         <Link className="opn-login" to="/auth" search={{ mode: "login" }}>
@@ -192,6 +194,8 @@ function Landing() {
             <p>Queremos que seas bueno haciendo el que importa.</p>
           </div>
         </section>
+
+        <LandingOfferReview />
 
         <section className="opn-faq" id="opn-preguntas" aria-labelledby="opn-faq-title">
           <h2 id="opn-faq-title">Preguntas frecuentes.</h2>

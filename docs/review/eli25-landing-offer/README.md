@@ -1,0 +1,5 @@
+# ELI-25 · Oferta informativa en portada (solo revisión)
+
+Bloque de copy y comparativa del modelo aprobado. Solo es visible si se compila con `VITE_OPONEXUS_COMMERCIAL_COPY_REVIEW=enabled`. Dejar este indicador sin definir o desactivado fuera de la revisión. No habilita el cupo, la prueba, la contratación ni la facturación. No enlaza a Stripe, no decide la elegibilidad de invitación y no anuncia simulacros completos ni prestaciones sin verificación.
+
+Para comprobar ambos estados, compilar con `NITRO_PRESET=netlify`, las banderas de prueba Premium, cupo y legal desactivadas, una URL de backend local y una clave pública ficticia, primero con el indicador de oferta activado y luego desactivado. En cada caso servir la compilación local con `node docs/review/eli25-premium-recap/serve-netlify-review.mjs "$PWD"` y lanzar `python docs/review/eli25-landing-offer/check-browser.py` con `ELI24_CHROMIUM` y `ELI25_OFFER_REVIEW` (mismo estado que el indicador). El ensayo comprueba texto, controles, ausencia de desbordamiento y enlaces de cobro a 320/390/1280 px; bloquea la red externa.

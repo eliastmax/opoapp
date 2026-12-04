@@ -741,3 +741,75 @@ body:has(.opn-page) {
   line-height: 1.2;
   margin-bottom: 0.35rem;
 }
+
+.opn-offer-review {
+  padding: clamp(2.2rem, 6vw, 4rem) 0;
+  scroll-margin-top: 5rem;
+  display: grid;
+  gap: clamp(1.25rem, 4vw, 3rem);
+  align-items: start;
+}
+.opn-offer-intro {
+  padding: clamp(1rem, 4vw, 2rem);
+  border-radius: 1.25rem;
+  background: #252044;
+  color: #faf8ff;
+}
+.opn-offer-review h2 {
+  font-size: clamp(1.55rem, 4vw, 2.25rem);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+}
+.opn-offer-review p {
+  margin-top: 0.65rem;
+}
+.opn-offer-intro .opn-offer-notice {
+  margin: 0 0 0.7rem;
+  color: #e7c47e;
+  font-size: 0.875rem;
+}
+.opn-offer-price {
+  font-size: clamp(1.35rem, 4vw, 2rem);
+  font-weight: 650;
+  line-height: 1.2;
+}
+.opn-offer-price strong,
+.opn-offer-intro li svg {
+  color: #e7c47e;
+}
+.opn-offer-intro ul {
+  margin-top: 0.95rem;
+  display: grid;
+  gap: 0.4rem;
+}
+.opn-offer-intro li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.opn-offer-plans {
+  padding: 0.45rem 0;
+}
+.opn-offer-plans dl {
+  margin-top: 0.85rem;
+}
+.opn-offer-plans dl > div {
+  padding: 0.7rem 0;
+  border-bottom: 1px solid #e8defc;
+}
+.opn-offer-plans dt {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-weight: 650;
+}
+.opn-offer-plans dd {
+  margin-top: 0.2rem;
+}
+@media (min-width: 760px) {
+  .opn-offer-review {
+    grid-template-columns: 1fr 1fr;
+  }
+}
