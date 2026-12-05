@@ -15,6 +15,18 @@ export default defineConfig((env) => {
     process.cwd(),
     "VITE_OPONEXUS_LEGAL_RELEASE",
   );
+  const preopeningEnv = loadEnv(env.mode, process.cwd(), ["VITE_", "OPONEXUS_"]);
+  if (preopeningEnv.VITE_OPONEXUS_TECHNICAL_PREOPENING === "enabled") {
+    const hasFeature = Object.entries(preopeningEnv).some(
+      ([name, value]) => name.startsWith("VITE_OPONEXUS_") &&
+        name !== "VITE_OPONEXUS_TECHNICAL_PREOPENING" && value === "enabled",
+    );
+    if (preopeningEnv.VITE_SUPABASE_URL !== "https://oponexus-preapertura.invalid" ||
+        preopeningEnv.VITE_SUPABASE_PUBLISHABLE_KEY !== "sb_publishable_oponexus_preapertura_offline" ||
+        preopeningEnv.OPONEXUS_GUEST_EVAL === "enabled" || hasFeature) {
+      throw new Error("Technical preopening requires an inert backend and all other review/release features off");
+    }
+  }
   const legalBundlePath = "src/server-data/eli23-approved.generated.json";
   const legalEnabled = VITE_OPONEXUS_LEGAL_RELEASE === "enabled";
   // A disabled route does not prevent Vite from bundling an existing JSON import.

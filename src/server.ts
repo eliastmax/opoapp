@@ -2,6 +2,7 @@ import { maybeGuestResponse } from "./server-data/guest-runtime";
 import { renderErrorPage } from "./lib/error-page";
 import { safeServerErrorEvent } from "./lib/safe-server-error";
 import { legalResponse } from "./lib/legal-documents";
+import { preopeningResponse, protectPreopeningResponse } from "./lib/preopening";
 
 const legalEnabled = import.meta.env.VITE_OPONEXUS_LEGAL_RELEASE === "enabled";
 const legalBundle = Object.values(
@@ -66,6 +67,22 @@ function protectAuthResponse(request: Request, response: Response): Response {
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    if (import.meta.env.VITE_OPONEXUS_TECHNICAL_PREOPENING === "enabled") {
+      const closed = preopeningResponse(request);
+      if (closed) return closed;
+      try {
+        const handler = await getServerEntry();
+        return protectPreopeningResponse(
+          await normalizeCatastrophicSsrResponse(request, await handler.fetch(request, env, ctx)),
+        );
+      } catch {
+        console.error("[app_ssr_error]", safeServerErrorEvent(request, "ssr-throw"));
+        return protectPreopeningResponse(new Response(renderErrorPage(), {
+          status: 500,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }));
+      }
+    }
     const guest = maybeGuestResponse(request);
     if (guest) return guest;
     const legal = legalResponse(request, legalBundle, legalEnabled);
